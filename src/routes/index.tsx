@@ -829,50 +829,54 @@ function Cardapio() {
     const [ano, mes, dia] = dataEfetiva.split("-");
     const enderecoCompleto = `${rua}, ${numero}${complemento ? ` - ${complemento}` : ""}, ${bairro}, ${cidade}${uf ? ` - ${uf}` : ""}, Brasil`;
     const coordenadasMapa = coordsEntrega ?? coordsCliente;
-    const linkMapa = coordenadasMapa
-      ? `https://www.google.com/maps?q=${coordenadasMapa.lat},${coordenadasMapa.lon}`
-      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(enderecoCompleto)}`;
-    let txt = `🎉 *PEDIDO - ${store?.name ?? "BELLA SALGADINHOS"}*\n`;
-    txt += `👤 *Cliente:* ${nome}\n📱 *Telefone:* ${tel}\n`;
+    const coordenadasTexto = coordenadasMapa
+      ? `${coordenadasMapa.lat.toFixed(6)}, ${coordenadasMapa.lon.toFixed(6)}`
+      : "";
+    // Texto simples e compatível com diferentes versões do WhatsApp.
+    // Não incluir URL do Maps evita a prévia grande que quebra a leitura do pedido.
+    const limparTexto = (valor: string) =>
+      valor.replace(/[\\*_~`]/g, "").replace(/[\\r\\n]+/g, " ").trim();
+    let txt = `PEDIDO - ${limparTexto(store?.name ?? "BELLA SALGADINHOS")}\\n`;
+    txt += `Numero do pedido: A DEFINIR\\n`;
+    txt += `--------------------------------\\n`;
+    txt += `CLIENTE: ${limparTexto(nome)}\\n`;
+    txt += `TELEFONE: ${tel}\\n`;
     txt += modoPedido === "agora"
-      ? "⏱️ *Pedido:* Para agora (prazo estimado de 40 a 70 minutos)\n"
-      : `📅 *Agendamento:* ${dia}/${mes}/${ano} às ${horario}\n`;
-    txt += `🚚 *Tipo:* ${tipo === "entrega" ? "Entrega" : "Retirada"}\n`;
+      ? "RECEBIMENTO: Para agora (prazo estimado de 40 a 70 minutos)\\n"
+      : `AGENDAMENTO: ${dia}/${mes}/${ano} as ${horario}\\n`;
+    txt += `TIPO: ${tipo === "entrega" ? "Entrega" : "Retirada"}\\n`;
     if (tipo === "entrega") {
-      txt += `📍 *Endereço:* ${rua}, Nº ${numero}${complemento ? ` - ${complemento}` : ""}\n`;
-      txt += `🏘️ *Bairro:* ${bairro} — ${cidade}${uf ? `/${uf}` : ""}${cep ? ` — CEP ${cep}` : ""}\n`;
-      txt += `🗺️ *Localização:* ${linkMapa}\n`;
-      txt += `📏 *Distância:* ~${fmtKm(kmAtual ?? 0)} km${calc.estimada ? " (estimada)" : ""}\n`;
+      txt += `ENDERECO: ${limparTexto(rua)}, Nº ${numero}${complemento ? ` - ${limparTexto(complemento)}` : ""}\\n`;
+      txt += `BAIRRO: ${limparTexto(bairro)} - ${limparTexto(cidade)}${uf ? `/${uf}` : ""}${cep ? ` - CEP ${cep}` : ""}\\n`;
+      if (coordenadasTexto) txt += `COORDENADAS GPS: ${coordenadasTexto}\\n`;
+      txt += `DISTANCIA: ~${fmtKm(kmAtual ?? 0)} km${calc.estimada ? " (estimada)" : ""}\\n`;
     }
-    txt += `\n📦 *ITENS:*\n`;
+    txt += `\\nITENS DO PEDIDO\\n`;
     cart.forEach((i) => {
-      // Remove marcadores de formatação digitados no cadastro para não quebrar
-      // o negrito do WhatsApp quando o nome do produto contém *, _ ou ~.
-      const textoSeguro = (valor: string) => valor.replace(/[\\*_~`]/g, "").replace(/[\r\n]+/g, " ").trim();
+      const textoSeguro = (valor: string) => limparTexto(valor);
       const nomeProduto = textoSeguro(i.name);
       const tamanhoProduto = textoSeguro(i.sizeLabel ?? "");
       const detalheTamanho = tamanhoProduto ? ` (${tamanhoProduto})` : "";
-      const linhaItem = `• ${i.qty}x ${nomeProduto}${detalheTamanho} - ${money(precoUnitarioNoPagamento(i) * i.qty)}`;
-      txt += `*${linhaItem}*\n`;
-      if (i.flavors.length) txt += `   _Sabores: ${i.flavors.map(textoSeguro).join(", ")}_\n`;
-      if (i.singleFlavor) txt += `   _Sabor: ${textoSeguro(i.singleFlavor)}_\n`;
+      txt += `- ${i.qty}x ${nomeProduto}${detalheTamanho} - ${money(precoUnitarioNoPagamento(i) * i.qty)}\\n`;
+      if (i.flavors.length) txt += `  Sabores: ${i.flavors.map(textoSeguro).join(", ")}\\n`;
+      if (i.singleFlavor) txt += `  Sabor: ${textoSeguro(i.singleFlavor)}\\n`;
       const escolhas = Object.entries(i.choices);
-      if (escolhas.length) txt += `   _Escolhas: ${escolhas.map(([k, v]) => `${textoSeguro(k)}: ${textoSeguro(v)}`).join(" | ")}_\n`;
-      if (i.obs) txt += `   _Obs: ${textoSeguro(i.obs)}_\n`;
+      if (escolhas.length) txt += `  Escolhas: ${escolhas.map(([k, v]) => `${textoSeguro(k)}: ${textoSeguro(v)}`).join(" | ")}\\n`;
+      if (i.obs) txt += `  Observacao: ${textoSeguro(i.obs)}\\n`;
     });
-    txt += `\n💳 *Pagamento:* ${pagamento}`;
+    txt += `\\nPAGAMENTO: ${pagamento}`;
     if (pagamento === "Dinheiro" && troco) txt += ` (Troco para: R$ ${troco})`;
     if (tipo === "entrega" && frete) {
-      txt += `\n\n🛵 *Taxa de Entrega:* ${money(frete.taxa)}`;
-      if (frete.cobraRetorno) txt += ` _(inclui retorno do motoboy)_`;
+      txt += `\\nTAXA DE ENTREGA: ${money(frete.taxa)}`;
+      if (frete.cobraRetorno) txt += " (inclui retorno do motoboy)";
       if (sobretaxaAplicada > 0) {
-        txt += `\n➕ *${store?.surcharge_label ?? "Taxa adicional"}:* ${money(sobretaxaAplicada)}`;
+        txt += `\\n${limparTexto(store?.surcharge_label ?? "Taxa adicional")}: ${money(sobretaxaAplicada)}`;
       }
     }
     if (adicionalCartaoCentos > 0) {
-      txt += `\n➕ *Adicional do cartão (${centosEquivalentesTexto} cento(s) equivalente(s)):* ${money(adicionalCartaoCentos)}`;
+      txt += `\\nAdicional do cartao (${centosEquivalentesTexto} cento(s) equivalente(s)): ${money(adicionalCartaoCentos)}`;
     }
-    txt += `\n💰 *TOTAL:* ${money(subtotal + taxaTotal)}`;
+    txt += `\\n--------------------------------\\nTOTAL: ${money(subtotal + taxaTotal)}`;
 
     // Registra o pedido antes de abrir o WhatsApp
     setEnviando(true);
@@ -902,11 +906,8 @@ function Cardapio() {
           items: cart.map(({ key: _k, ...i }) => i),
         },
       });
-      // Mantém o número do pedido no mesmo cabeçalho da mensagem.
-      txt = txt.replace(
-        `🎉 *PEDIDO - ${store?.name ?? "BELLA SALGADINHOS"}*`,
-        `🎉 *PEDIDO Nº ${id.slice(0, 8).toUpperCase()} - ${store?.name ?? "BELLA SALGADINHOS"}*`,
-      );
+      // Insere o identificador no cabeçalho sem depender de emojis ou formatação especial.
+      txt = txt.replace("Numero do pedido: A DEFINIR", `Numero do pedido: ${id.slice(0, 8).toUpperCase()}`);
     } catch (e) {
       setEnviando(false);
       alert(e instanceof Error ? e.message : "Não foi possível registrar o pedido.");
