@@ -835,48 +835,48 @@ function Cardapio() {
     // Texto simples e compatível com diferentes versões do WhatsApp.
     // Não incluir URL do Maps evita a prévia grande que quebra a leitura do pedido.
     const limparTexto = (valor: string) =>
-      valor.replace(/[\\*_~`]/g, "").replace(/[\\r\\n]+/g, " ").trim();
-    let txt = `PEDIDO - ${limparTexto(store?.name ?? "BELLA SALGADINHOS")}\\n`;
-    txt += `Numero do pedido: A DEFINIR\\n`;
-    txt += `--------------------------------\\n`;
-    txt += `CLIENTE: ${limparTexto(nome)}\\n`;
-    txt += `TELEFONE: ${tel}\\n`;
+      valor.replace(/[\*_~`]/g, "").replace(/[\r\n]+/g, " ").trim();
+    let txt = `PEDIDO - ${limparTexto(store?.name ?? "BELLA SALGADINHOS")}\n`;
+    txt += `Numero do pedido: A DEFINIR\n`;
+    txt += `--------------------------------\n`;
+    txt += `CLIENTE: ${limparTexto(nome)}\n`;
+    txt += `TELEFONE: ${tel}\n`;
     txt += modoPedido === "agora"
-      ? "RECEBIMENTO: Para agora (prazo estimado de 40 a 70 minutos)\\n"
-      : `AGENDAMENTO: ${dia}/${mes}/${ano} as ${horario}\\n`;
-    txt += `TIPO: ${tipo === "entrega" ? "Entrega" : "Retirada"}\\n`;
+      ? "RECEBIMENTO: Para agora (prazo estimado de 40 a 70 minutos)\n"
+      : `AGENDAMENTO: ${dia}/${mes}/${ano} as ${horario}\n`;
+    txt += `TIPO: ${tipo === "entrega" ? "Entrega" : "Retirada"}\n`;
     if (tipo === "entrega") {
-      txt += `ENDERECO: ${limparTexto(rua)}, Nº ${numero}${complemento ? ` - ${limparTexto(complemento)}` : ""}\\n`;
-      txt += `BAIRRO: ${limparTexto(bairro)} - ${limparTexto(cidade)}${uf ? `/${uf}` : ""}${cep ? ` - CEP ${cep}` : ""}\\n`;
-      if (coordenadasTexto) txt += `COORDENADAS GPS: ${coordenadasTexto}\\n`;
-      txt += `DISTANCIA: ~${fmtKm(kmAtual ?? 0)} km${calc.estimada ? " (estimada)" : ""}\\n`;
+      txt += `ENDERECO: ${limparTexto(rua)}, Nº ${numero}${complemento ? ` - ${limparTexto(complemento)}` : ""}\n`;
+      txt += `BAIRRO: ${limparTexto(bairro)} - ${limparTexto(cidade)}${uf ? `/${uf}` : ""}${cep ? ` - CEP ${cep}` : ""}\n`;
+      if (coordenadasTexto) txt += `COORDENADAS GPS: ${coordenadasTexto}\n`;
+      txt += `DISTANCIA: ~${fmtKm(kmAtual ?? 0)} km${calc.estimada ? " (estimada)" : ""}\n`;
     }
-    txt += `\\nITENS DO PEDIDO\\n`;
+    txt += `\nITENS DO PEDIDO\n`;
     cart.forEach((i) => {
       const textoSeguro = (valor: string) => limparTexto(valor);
       const nomeProduto = textoSeguro(i.name);
       const tamanhoProduto = textoSeguro(i.sizeLabel ?? "");
       const detalheTamanho = tamanhoProduto ? ` (${tamanhoProduto})` : "";
-      txt += `- ${i.qty}x ${nomeProduto}${detalheTamanho} - ${money(precoUnitarioNoPagamento(i) * i.qty)}\\n`;
-      if (i.flavors.length) txt += `  Sabores: ${i.flavors.map(textoSeguro).join(", ")}\\n`;
-      if (i.singleFlavor) txt += `  Sabor: ${textoSeguro(i.singleFlavor)}\\n`;
+      txt += `- ${i.qty}x ${nomeProduto}${detalheTamanho} - ${money(precoUnitarioNoPagamento(i) * i.qty)}\n`;
+      if (i.flavors.length) txt += `  Sabores: ${i.flavors.map(textoSeguro).join(", ")}\n`;
+      if (i.singleFlavor) txt += `  Sabor: ${textoSeguro(i.singleFlavor)}\n`;
       const escolhas = Object.entries(i.choices);
-      if (escolhas.length) txt += `  Escolhas: ${escolhas.map(([k, v]) => `${textoSeguro(k)}: ${textoSeguro(v)}`).join(" | ")}\\n`;
-      if (i.obs) txt += `  Observacao: ${textoSeguro(i.obs)}\\n`;
+      if (escolhas.length) txt += `  Escolhas: ${escolhas.map(([k, v]) => `${textoSeguro(k)}: ${textoSeguro(v)}`).join(" | ")}\n`;
+      if (i.obs) txt += `  Observacao: ${textoSeguro(i.obs)}\n`;
     });
-    txt += `\\nPAGAMENTO: ${pagamento}`;
+    txt += `\nPAGAMENTO: ${pagamento}`;
     if (pagamento === "Dinheiro" && troco) txt += ` (Troco para: R$ ${troco})`;
     if (tipo === "entrega" && frete) {
-      txt += `\\nTAXA DE ENTREGA: ${money(frete.taxa)}`;
+      txt += `\nTAXA DE ENTREGA: ${money(frete.taxa)}`;
       if (frete.cobraRetorno) txt += " (inclui retorno do motoboy)";
       if (sobretaxaAplicada > 0) {
-        txt += `\\n${limparTexto(store?.surcharge_label ?? "Taxa adicional")}: ${money(sobretaxaAplicada)}`;
+        txt += `\n${limparTexto(store?.surcharge_label ?? "Taxa adicional")}: ${money(sobretaxaAplicada)}`;
       }
     }
     if (adicionalCartaoCentos > 0) {
-      txt += `\\nAdicional do cartao (${centosEquivalentesTexto} cento(s) equivalente(s)): ${money(adicionalCartaoCentos)}`;
+      txt += `\nAdicional do cartao (${centosEquivalentesTexto} cento(s) equivalente(s)): ${money(adicionalCartaoCentos)}`;
     }
-    txt += `\\n--------------------------------\\nTOTAL: ${money(subtotal + taxaTotal)}`;
+    txt += `\n--------------------------------\nTOTAL: ${money(subtotal + taxaTotal)}`;
 
     // Registra o pedido antes de abrir o WhatsApp
     setEnviando(true);
