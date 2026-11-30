@@ -1273,7 +1273,7 @@ function Cardapio() {
               {sugestoesRua.length > 0 ? (
                 <div className="address-suggestions">
                   {sugestoesRua.map((s) => <button key={s.id} type="button" className="address-suggestion" onClick={() => selecionarSugestaoRua(s)}>{s.label}</button>)}
-                  <div className="address-source">Busca de CEPs via ViaCEP; mapa (Photon) como alternativa</div>
+                  <div className="address-source">Sugestões de endereço pelo Google Maps; CEP pelos Correios (ViaCEP)</div>
                 </div>
               ) : null}
               <div className="input-group" style={{ display: "flex", gap: 8 }}>
