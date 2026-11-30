@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchMenu, lojaEstaAberta, money, type Product, type Size } from "@/lib/menu-data";
 import { createOrder } from "@/lib/menu.functions";
-import { enderecoReversoGoogle } from "@/lib/google-maps";
+import { detalharPredicaoGoogle, enderecoReversoGoogle } from "@/lib/google-maps";
 import { agruparCardapio, precoSalgado, type ProdutoAgrupado } from "@/lib/agrupar-cardapio";
 import {
   LIMITE_KM,
@@ -136,7 +136,7 @@ function Cardapio() {
   // Endereço de entrega
   const [cep, setCep] = useState("");
   const [rua, setRua] = useState("");
-  const [sugestoesRua, setSugestoesRua] = useState<{ id: string; label: string; rua: string; numero: string; bairro: string; cidade: string; uf: string; cep: string; lat: number; lon: number }[]>([]);
+  const [sugestoesRua, setSugestoesRua] = useState<{ id: string; label: string; rua: string; numero: string; bairro: string; cidade: string; uf: string; cep: string; lat: number | null; lon: number | null; googlePrediction?: unknown }[]>([]);
   const [buscandoLocal, setBuscandoLocal] = useState(false);
   const [erroBuscaLocal, setErroBuscaLocal] = useState("");
   const buscaRuaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -553,7 +553,7 @@ function Cardapio() {
           id: "google-" + indice + "-" + item.label,
           label: item.label, rua: item.rua, numero: item.numero, bairro: item.bairro,
           cidade: item.cidade, uf: item.uf, cep: item.cep ?? "",
-          lat: item.lat ?? 0, lon: item.lon ?? 0,
+          lat: item.lat, lon: item.lon, googlePrediction: item.googlePrediction,
         }));
         // Evita sugestões repetidas e impede que uma busca antiga sobrescreva a mais nova.
         const unicas = Array.from(new Map(lista.map((item) => [
@@ -572,23 +572,25 @@ function Cardapio() {
     }, 500);
   }
 
-  function selecionarSugestaoRua(s: { id: string; label: string; rua: string; numero: string; bairro: string; cidade: string; uf: string; cep: string; lat: number; lon: number }) {
+  async function selecionarSugestaoRua(s: { id: string; label: string; rua: string; numero: string; bairro: string; cidade: string; uf: string; cep: string; lat: number | null; lon: number | null; googlePrediction?: unknown }) {
     cancelarBuscaRua();
     setSugestoesRua([]);
-    setRua(s.rua || s.label);
-    // ViaCEP não retorna número. Nesse caso, deixa o campo vazio para o cliente informar.
-    setNumero(s.numero || "");
-    setBairro(s.bairro);
-    setBairroBloqueado(Boolean(s.bairro));
-    setCidade(s.cidade || "Rio Branco");
-    setUf(s.uf || "AC");
-    setCep(s.cep ? formatarCep(s.cep) : "");
-    // Se o cliente já confirmou a posição pelo GPS, selecionar/complementar o nome
-    // da via não deve descartar as coordenadas físicas capturadas pelo dispositivo.
+    let endereco = { rua: s.rua, numero: s.numero, bairro: s.bairro, cidade: s.cidade, uf: s.uf, cep: s.cep, coords: s.lat !== null && s.lon !== null ? { lat: s.lat, lon: s.lon } : null };
+    if (s.googlePrediction) {
+      try { endereco = await detalharPredicaoGoogle(s.googlePrediction); }
+      catch { /* mantém os dados básicos da sugestão */ }
+    }
+    setRua(endereco.rua || s.rua || s.label);
+    setNumero(endereco.numero || "");
+    setBairro(endereco.bairro || "");
+    setBairroBloqueado(Boolean(endereco.bairro));
+    setCidade(endereco.cidade || s.cidade || "Rio Branco");
+    setUf(endereco.uf || s.uf || "AC");
+    setCep(endereco.cep ? formatarCep(endereco.cep) : "");
     const preservarGps = coordsClienteOrigem === "gps";
     if (!preservarGps) {
-      setCoordsCliente(null);
-      setCoordsClienteOrigem(null);
+      setCoordsCliente(endereco.coords);
+      setCoordsClienteOrigem(endereco.coords ? "cep" : null);
     }
     setCoordsEntrega(null);
     calcId.current++;
