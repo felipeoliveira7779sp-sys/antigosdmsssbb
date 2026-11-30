@@ -575,11 +575,13 @@ function Cardapio() {
   async function selecionarSugestaoRua(s: { id: string; label: string; rua: string; numero: string; bairro: string; cidade: string; uf: string; cep: string; lat: number | null; lon: number | null; googlePrediction?: unknown }) {
     cancelarBuscaRua();
     setSugestoesRua([]);
+    const selectionId = ++calcId.current;
     let endereco = { rua: s.rua, numero: s.numero, bairro: s.bairro, cidade: s.cidade, uf: s.uf, cep: s.cep, coords: s.lat !== null && s.lon !== null ? { lat: s.lat, lon: s.lon } : null };
     if (s.googlePrediction) {
       try { endereco = await detalharPredicaoGoogle(s.googlePrediction); }
       catch { /* mantém os dados básicos da sugestão */ }
     }
+    if (selectionId !== calcId.current) return;
     setRua(endereco.rua || s.rua || s.label);
     setNumero(endereco.numero || "");
     setBairro(endereco.bairro || "");
@@ -593,7 +595,6 @@ function Cardapio() {
       setCoordsClienteOrigem(endereco.coords ? "cep" : null);
     }
     setCoordsEntrega(null);
-    calcId.current++;
     setCalc(CALC_VAZIO);
   }
 
