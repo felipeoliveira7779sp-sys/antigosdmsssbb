@@ -12,7 +12,7 @@ type GeocoderResult = {
 };
 type GeocoderLibrary = {
   Geocoder: new () => {
-    geocode: (request: { address?: string; location?: CoordenadaGeo }) => Promise<{ results: GeocoderResult[] }>;
+    geocode: (request: { address?: string; location?: { lat: number; lng: number } }) => Promise<{ results: GeocoderResult[] }>;
   };
 };
 type PlacesLibrary = {
@@ -141,7 +141,7 @@ export async function buscarSugestoesGoogle(
 // preservando o token de sessão do Places e evitando chamadas pagas para cada opção exibida.
 export async function detalharPredicaoGoogle(prediction: unknown) {
   const maps = await carregarMaps();
-  const places = await maps.importLibrary("places") as PlacesLibrary;
+  await maps.importLibrary("places");
   const placePrediction = prediction as {
     toPlace: () => {
       fetchFields: (request: { fields: string[] }) => Promise<void>;
@@ -152,6 +152,7 @@ export async function detalharPredicaoGoogle(prediction: unknown) {
   };
   const place = placePrediction.toPlace();
   await place.fetchFields({ fields: ["addressComponents", "formattedAddress", "location"] });
+  placesToken = null;
   return dadosDaGeocodificacao({
     address_components: place.addressComponents ?? [],
     geometry: place.location ? { location: place.location } : undefined,
