@@ -5,10 +5,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchMenu, lojaEstaAberta, money, type Product, type Size } from "@/lib/menu-data";
 import { createOrder } from "@/lib/menu.functions";
+import { enderecoReversoGoogle } from "@/lib/google-maps";
 import { agruparCardapio, precoSalgado, type ProdutoAgrupado } from "@/lib/agrupar-cardapio";
 import {
   LIMITE_KM,
   buscarCep,
+  buscarSugestoesRua,
   calcularKmEntrega,
   calcularTaxaEntrega,
   formatarCep,
@@ -545,124 +547,14 @@ function Cardapio() {
     buscaRuaTimer.current = setTimeout(async () => {
       setBuscandoLocal(true);
       try {
-        // Aceita somente resultados cujo logradouro corresponda ao que foi digitado.
-        // Remove acentos e prefixos genéricos para comparar nomes de vias.
-        const normalizarVia = (texto: string) => texto
-          .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-          .toLocaleLowerCase("pt-BR")
-          .replace(/[^a-z0-9 ]/g, " ")
-          .split(/\s+/)
-          .filter((p) => p && !["rua", "r", "avenida", "av", "travessa", "tv", "estrada", "rodovia", "alameda", "praça", "praca"].includes(p));
-        const termosDigitados = normalizarVia(valor);
-        const correspondeRua = (nome: string) => {
-          const termosCandidato = normalizarVia(nome);
-          return termosDigitados.length > 0 && termosDigitados.every((termo) =>
-            termosCandidato.some((parte) => parte.startsWith(termo) || termo.startsWith(parte))
-          );
-        };
-
-        // 1) Fonte principal: busca oficial dos Correios via ViaCEP.
-        // A API retorna logradouro, bairro e CEP; não fornece número da residência.
-        let lista: {
-          id: string;
-          label: string;
-          rua: string;
-          numero: string;
-          bairro: string;
-          cidade: string;
-          uf: string;
-          cep: string;
-          lat: number;
-          lon: number;
-        }[] = [];
-
-        try {
-          const termo = encodeURIComponent(valor.trim());
-          const urlCep = `https://viacep.com.br/ws/AC/Rio%20Branco/${termo}/json/`;
-          const respostaCep = await fetch(urlCep, { headers: { Accept: "application/json" } });
-          if (respostaCep.ok) {
-            const dadosCep = await respostaCep.json() as
-              | { erro?: boolean }
-              | { cep?: string; logradouro?: string; bairro?: string; localidade?: string; uf?: string }[];
-            if (Array.isArray(dadosCep)) {
-              lista = dadosCep
-                .filter((item) => item.logradouro && item.cep && item.uf === "AC" && correspondeRua(item.logradouro))
-                .map((item) => {
-                  const logradouro = item.logradouro!.trim();
-                  const bairroLocal = item.bairro?.trim() ?? "";
-                  const cepLocal = item.cep!.trim();
-                  const cidadeLocal = item.localidade?.trim() || "Rio Branco";
-                  const label = `${logradouro}${bairroLocal ? ` — Bairro: ${bairroLocal}` : ""} (CEP: ${cepLocal})`;
-                  return {
-                    id: `viacep-${cepLocal.replace(/\D/g, "")}`,
-                    label,
-                    rua: logradouro,
-                    numero: "",
-                    bairro: bairroLocal,
-                    cidade: cidadeLocal,
-                    uf: item.uf ?? "AC",
-                    cep: cepLocal,
-                    // ViaCEP não fornece coordenadas. O endereço será geocodificado
-                    // depois que o cliente informar o número e solicitar o cálculo.
-                    lat: 0,
-                    lon: 0,
-                  };
-                });
-            }
-          }
-        } catch {
-          // Se o ViaCEP falhar ou não encontrar logradouros, a busca do mapa será usada.
-        }
-
-        // 2) Reserva: Photon/OSM para nomes alternativos e locais não cadastrados no ViaCEP.
-        if (lista.length === 0) {
-          const url = new URL("https://photon.komoot.io/api/");
-          url.searchParams.set("q", valor.trim() + ", Rio Branco, Acre, Brasil");
-          url.searchParams.set("lat", "-9.975");
-          url.searchParams.set("lon", "-67.824");
-          url.searchParams.set("zoom", "13");
-          url.searchParams.set("limit", "15");
-          url.searchParams.set("countrycode", "BR");
-          const resposta = await fetch(url.toString(), { headers: { Accept: "application/geo+json" } });
-          if (!resposta.ok) throw new Error("Busca temporariamente indisponível");
-          const dados = await resposta.json() as {
-            features?: {
-              properties?: {
-                name?: string; street?: string; housenumber?: string; district?: string;
-                suburb?: string; neighbourhood?: string; locality?: string; city?: string;
-                county?: string; state?: string; osm_type?: string; osm_id?: number | string;
-              };
-              geometry?: { coordinates?: number[] };
-            }[];
-          };
-          lista = (dados.features ?? []).flatMap((f, idx) => {
-            const p = f.properties ?? {};
-            const xy = f.geometry?.coordinates;
-            const lat = xy?.[1];
-            const lon = xy?.[0];
-            if (lat === undefined || lon === undefined) return [];
-            const nome = p.name ?? "";
-            const logradouro = p.street ?? nome;
-            if (!logradouro || !correspondeRua(logradouro)) return [];
-            const bairroLocal = p.district ?? p.suburb ?? p.neighbourhood ?? p.locality ?? "";
-            const cidadeLocal = p.city ?? p.county ?? "Rio Branco";
-            const label = [nome, logradouro !== nome ? logradouro : "", p.housenumber, bairroLocal, cidadeLocal, "AC"].filter(Boolean).join(", ");
-            if (!label) return [];
-            return [{
-              id: `${p.osm_type ?? "osm"}-${p.osm_id ?? idx}`,
-              label,
-              rua: logradouro,
-              numero: p.housenumber ?? "",
-              bairro: bairroLocal,
-              cidade: cidadeLocal,
-              uf: "AC",
-              cep: "",
-              lat,
-              lon,
-            }];
-          });
-        }
-
+        // Autocomplete oficial do Google Places, limitado ao Brasil e priorizando a região da loja.
+        const resultadosGoogle = await buscarSugestoesRua(valor, "Rio Branco", "AC", lojaCoords ?? undefined);
+        const lista = resultadosGoogle.map((item, indice) => ({
+          id: "google-" + indice + "-" + item.label,
+          label: item.label, rua: item.rua, numero: item.numero, bairro: item.bairro,
+          cidade: item.cidade, uf: item.uf, cep: item.cep ?? "",
+          lat: item.lat ?? 0, lon: item.lon ?? 0,
+        }));
         // Evita sugestões repetidas e impede que uma busca antiga sobrescreva a mais nova.
         const unicas = Array.from(new Map(lista.map((item) => [
           item.cep ? `${item.rua.toLocaleLowerCase("pt-BR")}-${item.bairro.toLocaleLowerCase("pt-BR")}-${item.cep}` : item.id,
@@ -749,19 +641,15 @@ function Cardapio() {
       if (id !== calcId.current) return;
       const coords = { lat: position.coords.latitude, lon: position.coords.longitude };
       try {
-        const qs = new URLSearchParams({ format: "jsonv2", lat: String(coords.lat), lon: String(coords.lon), addressdetails: "1", "accept-language": "pt-BR" });
-        const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${qs.toString()}`);
-        if (!response.ok) throw new Error("Não foi possível identificar o endereço pelo GPS. Digite-o manualmente.");
-        const resultado = await response.json() as { address?: { road?: string; pedestrian?: string; footway?: string; house_number?: string; suburb?: string; neighbourhood?: string; quarter?: string; postcode?: string } };
+        const enderecoGps = await enderecoReversoGoogle(coords);
         if (id !== calcId.current) return;
-        const a = resultado.address ?? {};
-        const ruaGps = a.road ?? a.pedestrian ?? a.footway ?? "";
-        if (!ruaGps) throw new Error("O GPS encontrou sua posição, mas o mapa não identificou a rua. Digite o endereço manualmente.");
-        const bairroGps = a.suburb ?? a.neighbourhood ?? a.quarter ?? "";
-        const numeroGps = a.house_number ?? "";
+        const ruaGps = enderecoGps.rua;
+        if (!ruaGps) throw new Error("O GPS encontrou sua posição, mas o Google Maps não identificou a rua. Digite o endereço manualmente.");
+        const bairroGps = enderecoGps.bairro;
+        const numeroGps = enderecoGps.numero;
         setRua(ruaGps); setNumero(numeroGps); setBairro(bairroGps);
         setBairroBloqueado(Boolean(bairroGps)); setCidade("Rio Branco"); setUf("AC");
-        setCep(a.postcode ? formatarCep(a.postcode) : "");
+        setCep(enderecoGps.cep ? formatarCep(enderecoGps.cep) : "");
         setCoordsCliente(coords); setCoordsClienteOrigem("gps");
         cancelarBuscaRua();
         setSugestoesRua([]); setErroBuscaLocal("");
