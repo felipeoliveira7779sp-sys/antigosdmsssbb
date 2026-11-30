@@ -175,6 +175,7 @@ export type SugestaoRua = {
   lat: number | null;
   lon: number | null;
   cep?: string;
+  googlePrediction?: unknown;
 };
 
 // Sugestões de logradouro e endereço fornecidas pelo Google Places.
