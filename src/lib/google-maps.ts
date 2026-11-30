@@ -119,30 +119,43 @@ export async function buscarSugestoesGoogle(
     region: "br",
     locationBias: { center: { lat: origem.lat, lng: origem.lon }, radius: 50000 },
   });
-  return Promise.all(suggestions.slice(0, 8).map(async (suggestion) => {
+  return (suggestions ?? []).slice(0, 8).flatMap((suggestion) => {
     const prediction = suggestion.placePrediction;
-    if (!prediction) return null;
-    const place = prediction.toPlace();
-    await place.fetchFields({ fields: ["addressComponents", "formattedAddress", "location"] });
-    const components = place.addressComponents ?? [];
-    const endereco = dadosDaGeocodificacao({
-      address_components: components,
-      geometry: place.location ? { location: place.location } : undefined,
-    });
-    const label = place.formattedAddress || prediction.text.toString();
-    if (!endereco.rua || !endereco.coords) return null;
-    return {
-      rua: endereco.rua,
-      numero: endereco.numero,
-      bairro: endereco.bairro,
-      cidade: endereco.cidade || cidade,
-      uf: endereco.uf || uf,
-      label,
-      lat: endereco.coords.lat,
-      lon: endereco.coords.lon,
-      cep: endereco.cep,
-    } satisfies SugestaoRua;
-  })).then((items) => items.filter((item): item is SugestaoRua => item !== null));
+    if (!prediction) return [];
+    const mainText = (prediction as unknown as { mainText?: { toString: () => string } }).mainText?.toString() ?? prediction.text.toString();
+    return [{
+      rua: mainText,
+      numero: "",
+      bairro: "",
+      cidade,
+      uf,
+      label: prediction.text.toString(),
+      lat: null,
+      lon: null,
+      googlePrediction: prediction,
+    } as SugestaoRua];
+  });
+}
+
+// Os detalhes e coordenadas são solicitados somente quando o cliente escolhe uma sugestão,
+// preservando o token de sessão do Places e evitando chamadas pagas para cada opção exibida.
+export async function detalharPredicaoGoogle(prediction: unknown) {
+  const maps = await carregarMaps();
+  const places = await maps.importLibrary("places") as PlacesLibrary;
+  const placePrediction = prediction as {
+    toPlace: () => {
+      fetchFields: (request: { fields: string[] }) => Promise<void>;
+      addressComponents?: AddressComponent[];
+      formattedAddress?: string;
+      location?: LatLngValue;
+    };
+  };
+  const place = placePrediction.toPlace();
+  await place.fetchFields({ fields: ["addressComponents", "formattedAddress", "location"] });
+  return dadosDaGeocodificacao({
+    address_components: place.addressComponents ?? [],
+    geometry: place.location ? { location: place.location } : undefined,
+  });
 }
 
 export async function geocodificarEnderecoGoogle(
