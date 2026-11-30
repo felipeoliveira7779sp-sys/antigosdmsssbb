@@ -7,7 +7,7 @@ type MapsWindow = Window & {
   __bellaGoogleMapsInit?: () => void;
 };
 type LatLngValue = { lat: () => number; lng: () => number };
-type AddressComponent = { long_name: string; short_name: string; types: string[] };
+type AddressComponent = { long_name?: string; short_name?: string; longText?: string; shortText?: string; types: string[] };
 type GeocoderResult = {
   formatted_address?: string;
   address_components?: AddressComponent[];
@@ -118,7 +118,11 @@ async function carregarMaps(): Promise<MapsNamespace> {
   return mapsPromise;
 }
 function componente(components: AddressComponent[], tipo: string, campo: "long_name" | "short_name" = "long_name"): string {
-  return components.find((item) => item.types.includes(tipo))?.[campo] ?? "";
+  const item = components.find((component) => component.types.includes(tipo));
+  if (!item) return "";
+  return campo === "short_name"
+    ? item.shortText ?? item.short_name ?? item.longText ?? item.long_name ?? ""
+    : item.longText ?? item.long_name ?? item.shortText ?? item.short_name ?? "";
 }
 
 function dadosDaGeocodificacao(result: GeocoderResult) {
@@ -158,11 +162,19 @@ export async function buscarSugestoesGoogle(
   return (suggestions ?? []).slice(0, 8).flatMap((suggestion) => {
     const prediction = suggestion.placePrediction;
     if (!prediction) return [];
-    const mainText = (prediction as unknown as { mainText?: { toString: () => string } }).mainText?.toString() ?? prediction.text.toString();
+    const predictionText = prediction as unknown as {
+      mainText?: { toString: () => string };
+      secondaryText?: { toString: () => string };
+    };
+    const mainText = predictionText.mainText?.toString() ?? prediction.text.toString();
+    const secondary = predictionText.secondaryText?.toString() ?? "";
+    const bairroSugerido = secondary.split(",").map((parte) => parte.trim())
+      .find((parte) => parte && !parte.toLowerCase().includes(cidade.toLowerCase()) &&
+        !/^[-A-Z]{2,3}$/i.test(parte)) ?? "";
     return [{
       rua: mainText,
       numero: "",
-      bairro: "",
+      bairro: bairroSugerido,
       cidade,
       uf,
       label: prediction.text.toString(),
@@ -233,7 +245,13 @@ export async function geocodificarEnderecoGoogle(
   }
   const results = [...resultadosUnicos.values()];
   if (!results.length) return null;
-  const normalizar = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  // Normalização tolerante a variações fonéticas comuns em nomes brasileiros:
+  // "Isaura" e "Izaura" passam a ter a mesma chave de comparação.
+  const normalizar = (v: string) => v.normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/([aeiou])s(?=[aeiou])/g, "$1z")
+    .replace(/[^a-z0-9]/g, "");
   const alvoRua = normalizar(rua);
   const alvoBairro = normalizar(bairro);
   const alvoCep = cep.replace(/\D/g, "");
