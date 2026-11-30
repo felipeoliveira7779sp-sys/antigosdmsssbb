@@ -209,7 +209,11 @@ export async function resolverCoordenadas(
     }
   }
 
-  // Último recurso: coordenada do CEP (trecho postal, não a porta do imóvel).
+  // Não usar o ponto genérico do CEP como se fosse a residência quando há número.
+  // Isso evita cobrar um frete baseado no centro do CEP em vez da casa do cliente.
+  if (p.numero.trim()) return null;
+
+  // Último recurso para endereços sem número: coordenada do CEP (trecho postal).
   if (p.coords && Number.isFinite(p.coords.lat) && Number.isFinite(p.coords.lon)) {
     return { coords: p.coords, estimada: true };
   }
