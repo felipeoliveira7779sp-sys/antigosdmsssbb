@@ -1,4 +1,5 @@
 import type { CoordenadaGeo, SugestaoRua } from "./frete";
+import { obterGoogleMapsApiKey } from "./google-maps.functions";
 
 type MapsNamespace = { importLibrary: (name: string) => Promise<unknown> };
 type MapsWindow = Window & { google?: { maps?: MapsNamespace } };
@@ -41,39 +42,57 @@ type RoutesLibrary = {
 };
 
 let mapsPromise: Promise<MapsNamespace> | null = null;
+let apiKeyPromise: Promise<string> | null = null;
 let placesToken: unknown = null;
 
-function carregarMaps(): Promise<MapsNamespace> {
-  if (typeof window === "undefined") return Promise.reject(new Error("O Google Maps só pode ser carregado no navegador."));
-  const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim();
-  if (!apiKey) return Promise.reject(new Error("Google Maps não configurado. Adicione VITE_GOOGLE_MAPS_API_KEY nos Secrets/variáveis de ambiente do Lovable."));
+async function obterChaveGoogleMaps(): Promise<string> {
+  // Mantém compatibilidade com ambientes locais que já usam a variável Vite.
+  const chaveLocal = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim();
+  if (chaveLocal) return chaveLocal;
+
+  // No Lovable, a chave é cadastrada como GOOGLE_MAPS_API_KEY em Project Settings → Secrets.
+  if (!apiKeyPromise) {
+    apiKeyPromise = obterGoogleMapsApiKey().catch((error: unknown) => {
+      apiKeyPromise = null;
+      throw error;
+    });
+  }
+  return apiKeyPromise;
+}
+
+async function carregarMaps(): Promise<MapsNamespace> {
+  if (typeof window === "undefined") throw new Error("O Google Maps só pode ser carregado no navegador.");
   const w = window as MapsWindow;
-  if (w.google?.maps?.importLibrary) return Promise.resolve(w.google.maps);
+  if (w.google?.maps?.importLibrary) return w.google.maps;
+
   if (!mapsPromise) {
-    mapsPromise = new Promise<MapsNamespace>((resolve, reject) => {
-      const existente = document.querySelector<HTMLScriptElement>('script[data-bella-google-maps="true"]');
-      if (existente) {
-        existente.addEventListener("load", () => {
+    mapsPromise = (async () => {
+      const apiKey = await obterChaveGoogleMaps();
+      return new Promise<MapsNamespace>((resolve, reject) => {
+        const existente = document.querySelector<HTMLScriptElement>('script[data-bella-google-maps="true"]');
+        if (existente) {
+          existente.addEventListener("load", () => {
+            const maps = (window as MapsWindow).google?.maps;
+            if (maps?.importLibrary) resolve(maps);
+            else reject(new Error("O Google Maps não iniciou corretamente. Confira a chave e as APIs habilitadas."));
+          }, { once: true });
+          existente.addEventListener("error", () => reject(new Error("Falha ao carregar o Google Maps. Confira a chave e as restrições no Google Cloud.")), { once: true });
+          return;
+        }
+        const script = document.createElement("script");
+        script.dataset.bellaGoogleMaps = "true";
+        script.async = true;
+        script.defer = true;
+        script.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(apiKey) + "&v=weekly&loading=async";
+        script.onload = () => {
           const maps = (window as MapsWindow).google?.maps;
           if (maps?.importLibrary) resolve(maps);
-          else reject(new Error("O Google Maps não iniciou corretamente. Confira a chave e as APIs habilitadas."));
-        }, { once: true });
-        existente.addEventListener("error", () => reject(new Error("Falha ao carregar o Google Maps. Confira a chave e as restrições no Google Cloud.")), { once: true });
-        return;
-      }
-      const script = document.createElement("script");
-      script.dataset.bellaGoogleMaps = "true";
-      script.async = true;
-      script.defer = true;
-      script.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(apiKey) + "&v=weekly&loading=async";
-      script.onload = () => {
-        const maps = (window as MapsWindow).google?.maps;
-        if (maps?.importLibrary) resolve(maps);
-        else reject(new Error("O Google Maps carregou sem disponibilizar as bibliotecas."));
-      };
-      script.onerror = () => reject(new Error("Falha ao carregar o Google Maps. Confira a chave e as restrições no Google Cloud."));
-      document.head.appendChild(script);
-    }).catch((error: unknown) => {
+          else reject(new Error("O Google Maps carregou sem disponibilizar as bibliotecas."));
+        };
+        script.onerror = () => reject(new Error("Falha ao carregar o Google Maps. Confira a chave e as restrições no Google Cloud."));
+        document.head.appendChild(script);
+      });
+    })().catch((error: unknown) => {
       mapsPromise = null;
       throw error;
     });
