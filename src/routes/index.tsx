@@ -735,7 +735,6 @@ function Cardapio() {
     if (tipo === "entrega") {
       txt += "📍 *Endereço:* " + limparTexto(rua) + ", Nº " + numero + (complemento ? " - " + limparTexto(complemento) : "") + "\n";
       txt += "🏘️ *Bairro:* " + limparTexto(bairro) + " - " + limparTexto(cidade) + (uf ? "/" + uf : "") + (cep ? " - CEP " + cep : "") + "\n";
-      if (coordenadasTexto) txt += "🗺️ *Coordenadas:* " + coordenadasTexto + "\n";
       if (coordenadasMapa) txt += "📍 *Abrir localização no Google Maps:* https://www.google.com/maps?q=" + coordenadasMapa.lat.toFixed(6) + "," + coordenadasMapa.lon.toFixed(6) + "\n";
       txt += "📏 *Distância:* ~" + fmtKm(kmAtual ?? 0) + " km" + (calc.estimada ? " (estimada)" : "") + "\n";
     }
