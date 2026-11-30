@@ -1268,7 +1268,7 @@ function Cardapio() {
                   onChange={(e) => aoDigitarRua(e.target.value)}
                 />
               </div>
-              {buscandoLocal ? <p className="field-help">Buscando ruas e CEPs...</p> : null}
+              {buscandoLocal ? <p className="field-help">Buscando endereços no Google Maps...</p> : null}
               {erroBuscaLocal ? <p className="field-help">{erroBuscaLocal}</p> : null}
               {sugestoesRua.length > 0 ? (
                 <div className="address-suggestions">
