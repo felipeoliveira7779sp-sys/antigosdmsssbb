@@ -174,6 +174,7 @@ export type SugestaoRua = {
   label: string;
   lat: number | null;
   lon: number | null;
+  cep?: string;
 };
 
 // Sugestões de logradouro e endereço fornecidas pelo Google Places.
