@@ -206,7 +206,10 @@ export async function geocodificarEnderecoGoogle(
   const maps = await carregarMaps();
   const geocoding = await maps.importLibrary("geocoding") as GeocoderLibrary;
   const geocoder = new geocoding.Geocoder();
-  const partes = [numero, rua, bairro, cidade, uf, cep, "Brasil"].filter(Boolean);
+  // O número deve vir junto do logradouro (formato esperado pelo Geocoding),
+  // nunca antes da rua: isso evita interpretar "186" como parte de outra localidade.
+  const logradouro = numero.trim() ? `${rua.trim()}, ${numero.trim()}` : rua.trim();
+  const partes = [logradouro, bairro, cidade, uf, cep, "Brasil"].filter(Boolean);
   const { results } = await geocoder.geocode({ address: partes.join(", ") });
   if (!results.length) return null;
   const normalizar = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -221,10 +224,15 @@ export async function geocodificarEnderecoGoogle(
     const ruaConfere = !!alvoRua && (ruaEncontrada.includes(alvoRua) || alvoRua.includes(ruaEncontrada));
     const bairroConfere = !alvoBairro || !bairroEncontrado || bairroEncontrado.includes(alvoBairro) || alvoBairro.includes(bairroEncontrado);
     const cepConfere = !!alvoCep && !!cepEncontrado && cepEncontrado === alvoCep;
-    const numeroConfere = !!numero && endereco.numero === numero;
-    const score = (ruaConfere ? 10 : -100) + (bairroConfere ? 5 : -100) + (cepConfere ? 8 : 0) + (numeroConfere ? 12 : 0);
-    return { endereco, score, numeroConfere, ruaConfere, bairroConfere };
-  }).filter((item) => item.endereco.coords && item.ruaConfere && item.bairroConfere)
+    const numeroNormalizado = normalizar(numero);
+    const numeroEncontrado = normalizar(endereco.numero);
+    const numeroConfere = !!numeroNormalizado && numeroEncontrado === numeroNormalizado;
+    // Se o Google informou um número diferente, esse resultado não pode ser usado.
+    // Se não informou número, aceita apenas como localização estimada.
+    const numeroCompativel = !numeroNormalizado || !numeroEncontrado || numeroConfere;
+    const score = (ruaConfere ? 10 : -100) + (bairroConfere ? 5 : -100) + (cepConfere ? 8 : 0) + (numeroConfere ? 20 : 0);
+    return { endereco, score, numeroConfere, ruaConfere, bairroConfere, numeroCompativel };
+  }).filter((item) => item.endereco.coords && item.ruaConfere && item.bairroConfere && item.numeroCompativel)
     .sort((a, b) => b.score - a.score);
   const melhor = candidatos[0];
   if (!melhor?.endereco.coords) return null;
