@@ -582,10 +582,11 @@ function Cardapio() {
       catch { /* mantém os dados básicos da sugestão */ }
     }
     if (selectionId !== calcId.current) return;
+    const bairroSelecionado = endereco.bairro?.trim() || s.bairro?.trim() || "";
     setRua(endereco.rua || s.rua || s.label);
     setNumero(endereco.numero || "");
-    setBairro(endereco.bairro || "");
-    setBairroBloqueado(Boolean(endereco.bairro));
+    setBairro(bairroSelecionado);
+    setBairroBloqueado(Boolean(bairroSelecionado));
     setCidade(endereco.cidade || s.cidade || "Rio Branco");
     setUf(endereco.uf || s.uf || "AC");
     setCep(endereco.cep ? formatarCep(endereco.cep) : "");
