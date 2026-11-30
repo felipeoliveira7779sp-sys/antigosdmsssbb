@@ -140,6 +140,7 @@ export async function buscarSugestoesGoogle(
       label,
       lat: endereco.coords.lat,
       lon: endereco.coords.lon,
+      cep: endereco.cep,
     } satisfies SugestaoRua;
   })).then((items) => items.filter((item): item is SugestaoRua => item !== null));
 }
