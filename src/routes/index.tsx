@@ -830,53 +830,44 @@ function Cardapio() {
     const enderecoCompleto = `${rua}, ${numero}${complemento ? ` - ${complemento}` : ""}, ${bairro}, ${cidade}${uf ? ` - ${uf}` : ""}, Brasil`;
     const coordenadasMapa = coordsEntrega ?? coordsCliente;
     const coordenadasTexto = coordenadasMapa
-      ? `${coordenadasMapa.lat.toFixed(6)}, ${coordenadasMapa.lon.toFixed(6)}`
+      ? coordenadasMapa.lat.toFixed(6) + ", " + coordenadasMapa.lon.toFixed(6)
       : "";
-    // Texto simples e compatível com diferentes versões do WhatsApp.
-    // Não incluir URL do Maps evita a prévia grande que quebra a leitura do pedido.
-    const limparTexto = (valor: string) =>
-      valor.replace(/[\*_~`]/g, "").replace(/[\r\n]+/g, " ").trim();
-    let txt = `PEDIDO - ${limparTexto(store?.name ?? "BELLA SALGADINHOS")}\n`;
-    txt += `Numero do pedido: A DEFINIR\n`;
-    txt += `--------------------------------\n`;
-    txt += `CLIENTE: ${limparTexto(nome)}\n`;
-    txt += `TELEFONE: ${tel}\n`;
+    const limparTexto = (valor: string) => valor.replace(/[\r\n]+/g, " ").trim();
+    const nomeLoja = limparTexto(store?.name ?? "Bella Salgadinhos");
+    let txt = "🎉 *PEDIDO Nº A DEFINIR - " + nomeLoja + "*\n";
+    txt += "👤 *Cliente:* " + limparTexto(nome) + "\n";
+    txt += "📱 *Telefone:* " + tel + "\n";
     txt += modoPedido === "agora"
-      ? "RECEBIMENTO: Para agora (prazo estimado de 40 a 70 minutos)\n"
-      : `AGENDAMENTO: ${dia}/${mes}/${ano} as ${horario}\n`;
-    txt += `TIPO: ${tipo === "entrega" ? "Entrega" : "Retirada"}\n`;
+      ? "⏱️ *Pedido:* Para agora (prazo estimado de 40 a 70 minutos)\n"
+      : "📅 *Agendamento:* " + dia + "/" + mes + "/" + ano + " às " + horario + "\n";
+    txt += "🚚 *Tipo:* " + (tipo === "entrega" ? "Entrega" : "Retirada") + "\n";
     if (tipo === "entrega") {
-      txt += `ENDERECO: ${limparTexto(rua)}, Nº ${numero}${complemento ? ` - ${limparTexto(complemento)}` : ""}\n`;
-      txt += `BAIRRO: ${limparTexto(bairro)} - ${limparTexto(cidade)}${uf ? `/${uf}` : ""}${cep ? ` - CEP ${cep}` : ""}\n`;
-      if (coordenadasTexto) txt += `COORDENADAS GPS: ${coordenadasTexto}\n`;
-      txt += `DISTANCIA: ~${fmtKm(kmAtual ?? 0)} km${calc.estimada ? " (estimada)" : ""}\n`;
+      txt += "📍 *Endereço:* " + limparTexto(rua) + ", Nº " + numero + (complemento ? " - " + limparTexto(complemento) : "") + "\n";
+      txt += "🏘️ *Bairro:* " + limparTexto(bairro) + " - " + limparTexto(cidade) + (uf ? "/" + uf : "") + (cep ? " - CEP " + cep : "") + "\n";
+      if (coordenadasTexto) txt += "🗺️ *Coordenadas:* " + coordenadasTexto + "\n";
+      txt += "📏 *Distância:* ~" + fmtKm(kmAtual ?? 0) + " km" + (calc.estimada ? " (estimada)" : "") + "\n";
     }
-    txt += `\nITENS DO PEDIDO\n`;
+    txt += "\n📦 *ITENS:*\n";
     cart.forEach((i) => {
-      const textoSeguro = (valor: string) => limparTexto(valor);
-      const nomeProduto = textoSeguro(i.name);
-      const tamanhoProduto = textoSeguro(i.sizeLabel ?? "");
-      const detalheTamanho = tamanhoProduto ? ` (${tamanhoProduto})` : "";
-      txt += `- ${i.qty}x ${nomeProduto}${detalheTamanho} - ${money(precoUnitarioNoPagamento(i) * i.qty)}\n`;
-      if (i.flavors.length) txt += `  Sabores: ${i.flavors.map(textoSeguro).join(", ")}\n`;
-      if (i.singleFlavor) txt += `  Sabor: ${textoSeguro(i.singleFlavor)}\n`;
+      const nomeProduto = limparTexto(i.name);
+      const tamanhoProduto = limparTexto(i.sizeLabel ?? "");
+      const detalheTamanho = tamanhoProduto ? " (" + tamanhoProduto + ")" : "";
+      txt += "*• " + i.qty + "x " + nomeProduto + detalheTamanho + " - " + money(precoUnitarioNoPagamento(i) * i.qty) + "*\n";
+      if (i.flavors.length) txt += "  Sabores: " + i.flavors.map(limparTexto).join(", ") + "\n";
+      if (i.singleFlavor) txt += "  Sabor: " + limparTexto(i.singleFlavor) + "\n";
       const escolhas = Object.entries(i.choices);
-      if (escolhas.length) txt += `  Escolhas: ${escolhas.map(([k, v]) => `${textoSeguro(k)}: ${textoSeguro(v)}`).join(" | ")}\n`;
-      if (i.obs) txt += `  Observacao: ${textoSeguro(i.obs)}\n`;
+      if (escolhas.length) txt += "  Adicionais: " + escolhas.map(([k, v]) => limparTexto(k) + ": " + limparTexto(v)).join(" | ") + "\n";
+      if (i.obs) txt += "  Observação: " + limparTexto(i.obs) + "\n";
     });
-    txt += `\nPAGAMENTO: ${pagamento}`;
-    if (pagamento === "Dinheiro" && troco) txt += ` (Troco para: R$ ${troco})`;
+    txt += "\n💳 *Pagamento:* " + pagamento;
+    if (pagamento === "Dinheiro" && troco) txt += " (Troco para: R$ " + troco + ")";
     if (tipo === "entrega" && frete) {
-      txt += `\nTAXA DE ENTREGA: ${money(frete.taxa)}`;
+      txt += "\n🛵 *Taxa de entrega:* " + money(frete.taxa);
       if (frete.cobraRetorno) txt += " (inclui retorno do motoboy)";
-      if (sobretaxaAplicada > 0) {
-        txt += `\n${limparTexto(store?.surcharge_label ?? "Taxa adicional")}: ${money(sobretaxaAplicada)}`;
-      }
+      if (sobretaxaAplicada > 0) txt += "\n* " + limparTexto(store?.surcharge_label ?? "Taxa adicional") + ": " + money(sobretaxaAplicada) + "*";
     }
-    if (adicionalCartaoCentos > 0) {
-      txt += `\nAdicional do cartao (${centosEquivalentesTexto} cento(s) equivalente(s)): ${money(adicionalCartaoCentos)}`;
-    }
-    txt += `\n--------------------------------\nTOTAL: ${money(subtotal + taxaTotal)}`;
+    if (adicionalCartaoCentos > 0) txt += "\n*Adicional do cartão (" + centosEquivalentesTexto + " cento(s) equivalente(s)): " + money(adicionalCartaoCentos) + "*";
+    txt += "\n💰 *TOTAL: " + money(subtotal + taxaTotal) + "*";
 
     // Registra o pedido antes de abrir o WhatsApp
     setEnviando(true);
@@ -907,7 +898,7 @@ function Cardapio() {
         },
       });
       // Insere o identificador no cabeçalho sem depender de emojis ou formatação especial.
-      txt = txt.replace("Numero do pedido: A DEFINIR", `Numero do pedido: ${id.slice(0, 8).toUpperCase()}`);
+      txt = txt.replace("PEDIDO Nº A DEFINIR", `PEDIDO Nº ${id.slice(0, 8).toUpperCase()}`);
     } catch (e) {
       setEnviando(false);
       alert(e instanceof Error ? e.message : "Não foi possível registrar o pedido.");
@@ -1325,7 +1316,7 @@ function Cardapio() {
             {modoPedido === "agora" ? <div className="notice notice-info">⏱️ Prazo estimado de preparo: <b>40 a 70 minutos</b>.</div> : (
               <div className="datetime-section">
                 <div className="input-group"><input type="date" min={dataLocalRioBranco()} className="input-control" value={dataPedido} onChange={(e) => { setDataPedido(e.target.value); setHorario(""); }} /></div>
-                <div className="input-group"><select className="input-control" value={horario} onChange={(e) => setHorario(e.target.value)}><option value="">Selecione o horário...</option>{horarios.map((h) => <option key={h} value={h}>{h}</option>)}</select>{horarios.length === 0 ? <small>Não há horários disponíveis para esta data. Escolha outra data.</small> : null}</div>
+                <div className="input-group"><select className="input-control" value={horario} onChange={(e) => setHorario(e.target.value)}><option value="">Selecione o horário...</option>{horarios.map((h) => <option key={h} value={h}>{h}</option>)}</select>{horarios.length === 0 ? <small style={{ color: "#dc2626", fontWeight: 700 }}>⚠️ Atenção: não há horários disponíveis para esta data. Escolha outra data.</small> : null}</div>
               </div>
             )}
           </div>
