@@ -24,6 +24,18 @@ Continue developing this project in the [Lovable editor](https://lovable.dev/pro
 - **Stay in sync**: every change made in Lovable is committed straight to this repository.
 - **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
 
+## Google Maps (endereço e frete)
+
+O autocomplete de endereços, a geocodificação (incluindo GPS) e a distância de rota de carro usam o Google Maps Platform.
+
+Configure a variável de ambiente `VITE_GOOGLE_MAPS_API_KEY` no ambiente do Lovable/deploy. Não coloque a chave diretamente no código nem faça commit do valor. Use uma chave separada para o navegador, restrita por HTTP referrer aos domínios do cardápio e limitada às APIs:
+- Maps JavaScript API
+- Places API (New)
+- Geocoding API
+- Routes API
+
+O faturamento do Google Cloud precisa estar ativo. O arquivo `.env.example` mostra o nome da variável (sem chave).
+
 ## Development
 
 Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
