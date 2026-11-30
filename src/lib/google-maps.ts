@@ -209,8 +209,29 @@ export async function geocodificarEnderecoGoogle(
   // O número deve vir junto do logradouro (formato esperado pelo Geocoding),
   // nunca antes da rua: isso evita interpretar "186" como parte de outra localidade.
   const logradouro = numero.trim() ? `${rua.trim()}, ${numero.trim()}` : rua.trim();
-  const partes = [logradouro, bairro, cidade, uf, cep, "Brasil"].filter(Boolean);
-  const { results } = await geocoder.geocode({ address: partes.join(", ") });
+  // Tenta primeiro o endereço completo e depois versões sem bairro/CEP,
+  // pois CEP e bairro divergentes podem fazer o Google rejeitar a rua correta.
+  const consultas = [
+    [logradouro, bairro, cidade, uf, cep, "Brasil"],
+    [logradouro, cidade, uf, "Brasil"],
+    [rua.trim(), numero.trim(), cidade, uf, "Brasil"],
+  ].map((partes) => partes.filter(Boolean).join(", "));
+  const resultadosUnicos = new Map<string, GeocoderResult>();
+  for (const address of consultas) {
+    try {
+      const resposta = await geocoder.geocode({ address });
+      for (const result of resposta.results ?? []) {
+        const key = result.geometry?.location
+          ? `${result.geometry.location.lat()},${result.geometry.location.lng()}`
+          : result.formatted_address ?? JSON.stringify(result.address_components ?? []);
+        resultadosUnicos.set(key, result);
+      }
+      if (resultadosUnicos.size > 0) break;
+    } catch {
+      // Tenta a próxima forma do mesmo endereço.
+    }
+  }
+  const results = [...resultadosUnicos.values()];
   if (!results.length) return null;
   const normalizar = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const alvoRua = normalizar(rua);
@@ -232,7 +253,8 @@ export async function geocodificarEnderecoGoogle(
     const numeroCompativel = !numeroNormalizado || !numeroEncontrado || numeroConfere;
     const score = (ruaConfere ? 10 : -100) + (bairroConfere ? 5 : -100) + (cepConfere ? 8 : 0) + (numeroConfere ? 20 : 0);
     return { endereco, score, numeroConfere, ruaConfere, bairroConfere, numeroCompativel };
-  }).filter((item) => item.endereco.coords && item.ruaConfere && item.bairroConfere && item.numeroCompativel)
+  }).filter((item) => item.endereco.coords && item.ruaConfere && item.numeroCompativel)
+    // Bairro divergente reduz a prioridade, mas não bloqueia uma rua/número corretos.
     .sort((a, b) => b.score - a.score);
   const melhor = candidatos[0];
   if (!melhor?.endereco.coords) return null;
