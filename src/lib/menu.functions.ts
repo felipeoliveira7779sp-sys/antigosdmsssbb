@@ -331,7 +331,7 @@ export const fetchOrdersReport = createServerFn({ method: "POST" })
 const updateOrderStatusSchema = z.object({
   password: z.string(),
   orderId: z.string().uuid(),
-  status: z.enum(["novo", "em_preparo", "pronto"]),
+  status: z.enum(["novo", "em_preparo", "pronto", "entregue"]),
 });
 
 export const updateOrderStatus = createServerFn({ method: "POST" })
