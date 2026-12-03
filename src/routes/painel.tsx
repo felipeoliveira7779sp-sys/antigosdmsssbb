@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   fetchMenu,
@@ -311,6 +311,9 @@ function PainelConteudo({ password }: { password: string }) {
   });
 
   const [telaCozinha, setTelaCozinha] = useState(false);
+  const [cozinhaAberta, setCozinhaAberta] = useState(true);
+  const [somCozinhaAtivo, setSomCozinhaAtivo] = useState(false);
+  const idsPedidosCozinhaRef = useRef<Set<string> | null>(null);
   const { data: pedidosCozinhaData, isLoading: carregandoCozinha, refetch: atualizarCozinha } = useQuery({
     queryKey: ["kitchen-orders", password, hojeISO()],
     queryFn: () => doFetchOrdersReport({ data: { password, startDate: hojeISO(), endDate: hojeISO(), dateField: "agendada" } }),
@@ -319,12 +322,49 @@ function PainelConteudo({ password }: { password: string }) {
     refetchIntervalInBackground: true,
   });
   const doUpdateOrderStatus = useServerFn(updateOrderStatus);
-  const pedidosCozinha = (pedidosCozinhaData?.orders ?? []).filter((p: any) => String(p.status ?? "novo").toLowerCase() !== "cancelado");
-  async function mudarStatusPedido(pedido: any, status: "novo" | "em_preparo" | "pronto") {
+  const pedidosCozinha = (pedidosCozinhaData?.orders ?? []).filter((p: any) => !["cancelado", "entregue"].includes(String(p.status ?? "novo").toLowerCase()));
+  useEffect(() => {
+    const atuais = new Set(pedidosCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").map((p: any) => String(p.id)));
+    if (idsPedidosCozinhaRef.current === null) { idsPedidosCozinhaRef.current = atuais; return; }
+    const chegaram = [...atuais].filter((id) => !idsPedidosCozinhaRef.current?.has(id));
+    idsPedidosCozinhaRef.current = atuais;
+    if (!somCozinhaAtivo || chegaram.length === 0) return;
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const audio = new AudioCtx();
+      [0, 0.22].forEach((atraso) => {
+        const oscilador = audio.createOscillator();
+        const volume = audio.createGain();
+        oscilador.type = "sine";
+        oscilador.frequency.value = 880;
+        volume.gain.setValueAtTime(0.0001, audio.currentTime + atraso);
+        volume.gain.exponentialRampToValueAtTime(0.12, audio.currentTime + atraso + 0.025);
+        volume.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + atraso + 0.16);
+        oscilador.connect(volume); volume.connect(audio.destination);
+        oscilador.start(audio.currentTime + atraso); oscilador.stop(audio.currentTime + atraso + 0.17);
+      });
+      window.setTimeout(() => void audio.close(), 700);
+    } catch { /* O navegador pode bloquear áudio; a fila continua funcionando normalmente. */ }
+  }, [pedidosCozinhaData, somCozinhaAtivo]);
+  function ativarSomCozinha() {
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioCtx) {
+        const audio = new AudioCtx();
+        const oscilador = audio.createOscillator(); const volume = audio.createGain();
+        oscilador.frequency.value = 660; volume.gain.value = 0.06;
+        oscilador.connect(volume); volume.connect(audio.destination); oscilador.start(); oscilador.stop(audio.currentTime + 0.12);
+        window.setTimeout(() => void audio.close(), 250);
+      }
+      setSomCozinhaAtivo(true); flash("Alerta sonoro ativado para novos pedidos.");
+    } catch { flash("Não foi possível ativar o som neste navegador.", true); }
+  }
+  async function mudarStatusPedido(pedido: any, status: "novo" | "em_preparo" | "pronto" | "entregue") {
     try {
       await doUpdateOrderStatus({ data: { password, orderId: String(pedido.id), status } });
       await Promise.all([atualizarCozinha(), atualizarRelatorio()]);
-      flash(status === "em_preparo" ? "Pedido enviado para preparo." : status === "pronto" ? "Pedido marcado como pronto." : "Pedido voltou para novos.");
+      flash(status === "em_preparo" ? "Pedido enviado para preparo." : status === "pronto" ? "Pedido marcado como pronto." : status === "entregue" ? "Pedido concluído e retirado da fila da cozinha." : "Pedido voltou para novos.");
     } catch (e) { flash(explicarErro(e), true); }
   }
   const colunasCozinha = [
@@ -827,50 +867,75 @@ function PainelConteudo({ password }: { password: string }) {
 
 
         {/* ---------- Painel da cozinha ---------- */}
-        <section style={telaCozinha ? { ...secao, position: "fixed", inset: 0, zIndex: 9999, overflowY: "auto", borderRadius: 0, padding: 20, margin: 0, background: "var(--bs-card)" } : { ...secao, padding: 20, marginBottom: 16 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <div>
-              <p className="admin-eyebrow" style={{ marginBottom: 5 }}>OPERAÇÃO DA LOJA</p>
-              <h2 className="admin-section-heading" style={{ padding: 0, cursor: "default" }}>👩‍🍳 Painel da cozinha</h2>
-              <p style={{ ...dica, marginTop: 7, marginBottom: 0 }}>Pedidos de hoje organizados por etapa. Atualiza automaticamente a cada 10 segundos.</p>
-            </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <section style={telaCozinha ? { ...secao, position: "fixed", inset: 0, zIndex: 9999, overflowY: "auto", borderRadius: 0, padding: 16, margin: 0, background: "var(--bs-card)" } : secao}>
+          <button type="button" onClick={() => setCozinhaAberta((v) => !v)} aria-expanded={cozinhaAberta}
+            style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "16px 20px", border: 0, background: "transparent", color: "var(--bs-ink)", cursor: "pointer", textAlign: "left" }}>
+            <span>
+              <span className="admin-eyebrow" style={{ display: "block", marginBottom: 5 }}>OPERAÇÃO DA LOJA</span>
+              <strong className="admin-section-heading" style={{ padding: 0 }}>👩‍🍳 Painel da cozinha</strong>
+              <span style={{ display: "block", ...dica, marginTop: 6, marginBottom: 0 }}>Novos, em preparo e prontos • atualização automática a cada 10 segundos</span>
+            </span>
+            <span aria-hidden="true" style={{ color: "var(--bs-brand)", fontSize: "1.5rem", flexShrink: 0 }}>{cozinhaAberta ? "⌃" : "⌄"}</span>
+          </button>
+          {cozinhaAberta ? <div style={{ padding: telaCozinha ? "0 4px 8px" : "0 16px 16px" }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
               <button type="button" style={btnGhost} onClick={() => void atualizarCozinha()} disabled={carregandoCozinha}>↻ Atualizar</button>
-              <button type="button" style={btn} onClick={() => setTelaCozinha((v) => !v)}>{telaCozinha ? "Voltar ao painel" : "Abrir modo cozinha"}</button>
+              <button type="button" style={somCozinhaAtivo ? { ...btn, padding: "8px 12px" } : { ...btnGhost, padding: "8px 12px" }} onClick={() => somCozinhaAtivo ? setSomCozinhaAtivo(false) : ativarSomCozinha()}>{somCozinhaAtivo ? "🔔 Som ativado" : "🔕 Ativar alerta sonoro"}</button>
+              <button type="button" style={btn} onClick={() => setTelaCozinha((v) => !v)}>{telaCozinha ? "Voltar ao painel" : "Tela cheia"}</button>
+              <span style={{ ...dica, margin: 0 }}>O som avisa quando um pedido novo entrar.</span>
             </div>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 12, marginTop: 16 }}>
-            {colunasCozinha.map((coluna) => (
-              <div key={coluna.status} style={{ minWidth: 0, background: "var(--bs-surface-soft)", border: "1px solid var(--bs-line)", borderRadius: 14, padding: 12 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 12 }}>
-                  <b style={{ color: coluna.cor }}>{coluna.titulo}</b>
-                  <span style={{ borderRadius: 20, padding: "3px 9px", background: "var(--bs-card)", fontWeight: 800, fontSize: "0.8rem" }}>{coluna.pedidos.length}</span>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(270px, 1fr))", gap: 10, overflowX: "auto", alignItems: "start", paddingBottom: 8 }}>
+              {colunasCozinha.map((coluna) => (
+                <div key={coluna.status} style={{ minWidth: 270, background: "var(--bs-surface-soft)", border: "1px solid var(--bs-line)", borderRadius: 12, padding: 9 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 9, padding: "2px 3px" }}>
+                    <b style={{ color: coluna.cor, fontSize: "0.9rem" }}>{coluna.titulo}</b>
+                    <span style={{ borderRadius: 20, padding: "2px 8px", background: "var(--bs-card)", fontWeight: 800, fontSize: "0.76rem" }}>{coluna.pedidos.length}</span>
+                  </div>
+                  <div style={{ display: "grid", gap: 8, maxHeight: telaCozinha ? "calc(100vh - 150px)" : 520, overflowY: "auto", paddingRight: 2 }}>
+                    {coluna.pedidos.map((p: any) => {
+                      const criado = p.created_at ? new Date(p.created_at).getTime() : 0;
+                      const minutos = criado ? Math.max(0, Math.floor((Date.now() - criado) / 60000)) : null;
+                      const urgente = coluna.status === "novo" && (p.order_mode !== "agendado" || !p.scheduled_time) && (minutos ?? 0) >= 15;
+                      const itens = Array.isArray(p.items) ? p.items : [];
+                      return <article key={p.id} style={{ background: "var(--bs-card)", border: urgente ? "1px solid #dc2626" : "1px solid var(--bs-line)", borderLeft: urgente ? "4px solid #dc2626" : "3px solid " + coluna.cor, borderRadius: 10, padding: 10 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                          <b style={{ fontSize: "0.8rem" }}>{"#" + String(p.id).slice(0, 8).toUpperCase()}</b>
+                          <span style={{ fontSize: "0.7rem", fontWeight: 800, color: urgente ? "#dc2626" : "var(--bs-muted)" }}>{urgente ? "⚠ PRIORIDADE • " : ""}{p.order_mode === "agendado" ? (p.scheduled_time || "Agendado") : "Imediato"}</span>
+                        </div>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "baseline", marginTop: 5 }}>
+                          <b style={{ fontSize: "0.86rem" }}>{p.customer_name || "Cliente"}</b>
+                          {minutos !== null ? <span style={{ fontSize: "0.68rem", color: urgente ? "#dc2626" : "var(--bs-muted)", whiteSpace: "nowrap" }}>há {minutos} min</span> : null}
+                        </div>
+                        <p style={{ fontSize: "0.7rem", color: "var(--bs-muted)", margin: "3px 0 7px" }}>{p.order_type === "entrega" ? "🚚 Entrega" : "🛍️ Retirada"}{p.order_type === "entrega" && p.address ? " • " + p.address : ""}</p>
+                        <div style={{ display: "grid", gap: 5 }}>
+                          {itens.map((item: any, idx: number) => {
+                            const sabores = [...(Array.isArray(item.flavors) ? item.flavors : typeof item.flavors === "string" ? [item.flavors] : []), ...(item.singleFlavor ? [String(item.singleFlavor)] : []), ...(item.choices && typeof item.choices === "object" ? Object.values(item.choices).flatMap((v: any) => Array.isArray(v) ? v : [v]) : [])].filter(Boolean).map(String);
+                            return <div key={idx} style={{ borderTop: "1px solid var(--bs-line)", paddingTop: 5 }}>
+                              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                                <span style={{ background: "var(--bs-surface-soft)", borderRadius: 6, padding: "2px 7px", fontWeight: 900, fontSize: "0.76rem", whiteSpace: "nowrap" }}>{item.qty}x</span>
+                                <b style={{ fontSize: "0.76rem" }}>{item.name}</b>
+                              </div>
+                              {item.sizeLabel ? <div style={{ fontSize: "0.69rem", color: "var(--bs-muted)", margin: "3px 0 0 34px" }}>{item.sizeLabel}</div> : null}
+                              {sabores.length ? <div style={{ display: "flex", flexWrap: "wrap", gap: 4, margin: "4px 0 0 34px" }}>{sabores.map((sabor, si) => <span key={si} style={{ fontSize: "0.67rem", background: "var(--bs-surface-soft)", borderRadius: 5, padding: "2px 5px" }}>{sabor}</span>)}</div> : null}
+                              {item.obs ? <p style={{ margin: "3px 0 0 34px", fontSize: "0.68rem", color: "#b45309" }}>Obs.: {item.obs}</p> : null}
+                            </div>;
+                          })}
+                          {!itens.length ? <span style={{ fontSize: "0.72rem", color: "var(--bs-muted)" }}>Itens não informados</span> : null}
+                        </div>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 9 }}>
+                          {coluna.status === "novo" ? <button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Iniciar preparo</button> : null}
+                          {coluna.status === "em_preparo" ? <button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "pronto")}>Marcar pronto</button> : null}
+                          {coluna.status === "pronto" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Voltar</button><button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "entregue")}>✓ Concluir / Entregar</button></> : null}
+                        </div>
+                      </article>;
+                    })}
+                    {!coluna.pedidos.length ? <p style={{ ...dica, textAlign: "center", padding: "14px 4px", margin: 0 }}>Nenhum pedido nesta etapa.</p> : null}
+                  </div>
                 </div>
-                <div style={{ display: "grid", gap: 10 }}>
-                  {coluna.pedidos.map((p: any) => (
-                    <article key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 12, padding: 12 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "start" }}>
-                        <b style={{ fontSize: "0.86rem" }}>{"#" + String(p.id).slice(0, 8).toUpperCase()}</b>
-                        <span style={{ color: "var(--bs-muted)", fontSize: "0.72rem", textAlign: "right" }}>{p.order_mode === "agendado" ? p.scheduled_time : "Assim que possível"}</span>
-                      </div>
-                      <p style={{ fontWeight: 800, margin: "7px 0 3px" }}>{p.customer_name}</p>
-                      <p style={{ fontSize: "0.76rem", color: "var(--bs-muted)", margin: "0 0 8px" }}>{p.order_type === "entrega" ? "🚚 Entrega" : "🛍️ Retirada"}{p.order_type === "entrega" && p.address ? " • " + p.address : ""}</p>
-                      <div style={{ fontSize: "0.82rem", lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{resumoItensPedido(p.items) || "Itens não informados"}</div>
-                      {p.items?.some((item: any) => item.obs) ? <p style={{ margin: "8px 0 0", padding: 8, borderRadius: 8, background: "var(--bs-surface-soft)", fontSize: "0.76rem" }}>Observações: {p.items.filter((item: any) => item.obs).map((item: any) => item.obs).join(" • ")}</p> : null}
-                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
-                        {coluna.status === "novo" ? <button type="button" style={{ ...btn, flex: 1, padding: "8px 9px", fontSize: "0.76rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Iniciar preparo</button> : null}
-                        {coluna.status === "em_preparo" ? <button type="button" style={{ ...btn, flex: 1, padding: "8px 9px", fontSize: "0.76rem" }} onClick={() => void mudarStatusPedido(p, "pronto")}>Marcar pronto</button> : null}
-                        {coluna.status === "pronto" ? <button type="button" style={btnGhost} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Voltar ao preparo</button> : null}
-                      </div>
-                    </article>
-                  ))}
-                  {!coluna.pedidos.length ? <p style={{ ...dica, textAlign: "center", padding: "16px 4px", margin: 0 }}>Nenhum pedido nesta etapa.</p> : null}
-                </div>
-              </div>
-            ))}
-          </div>
-          {carregandoCozinha ? <p style={{ ...dica, marginTop: 10 }}>Carregando pedidos...</p> : null}
-          {telaCozinha ? <p style={{ ...dica, marginTop: 10, marginBottom: 0 }}>Modo cozinha ativado: mantenha esta tela aberta para acompanhar a fila. Use o botão acima para voltar ao painel completo.</p> : null}
+              ))}
+            </div>
+            {carregandoCozinha ? <p style={{ ...dica, marginTop: 8 }}>Carregando pedidos...</p> : null}
+          </div> : null}
         </section>
 
         {/* ---------- Relatórios & vendas ---------- */}
