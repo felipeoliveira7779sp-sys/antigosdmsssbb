@@ -328,6 +328,22 @@ export const fetchOrdersReport = createServerFn({ method: "POST" })
   });
 
 
+const updateOrderStatusSchema = z.object({
+  password: z.string(),
+  orderId: z.string().uuid(),
+  status: z.enum(["novo", "em_preparo", "pronto"]),
+});
+
+export const updateOrderStatus = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => updateOrderStatusSchema.parse(d))
+  .handler(async ({ data }) => {
+    checkPassword(data.password);
+    const db = await admin();
+    const { error } = await db.from("orders").update({ status: data.status }).eq("id", data.orderId);
+    if (error) throw new Error("Não foi possível atualizar a etapa do pedido: " + error.message);
+    return { ok: true };
+  });
+
 const setOrderCanceledSchema = z.object({ password: z.string(), orderId: z.string().min(1) });
 
 export const cancelOrderFromReport = createServerFn({ method: "POST" })
