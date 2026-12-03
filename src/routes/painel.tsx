@@ -324,6 +324,7 @@ function PainelConteudo({ password }: { password: string }) {
   const doUpdateOrderStatus = useServerFn(updateOrderStatus);
   const pedidosCozinha = (pedidosCozinhaData?.orders ?? []).filter((p: any) => !["cancelado", "entregue"].includes(String(p.status ?? "novo").toLowerCase()));
   useEffect(() => {
+    if (!pedidosCozinhaData) return;
     const atuais = new Set(pedidosCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").map((p: any) => String(p.id)));
     if (idsPedidosCozinhaRef.current === null) { idsPedidosCozinhaRef.current = atuais; return; }
     const chegaram = [...atuais].filter((id) => !idsPedidosCozinhaRef.current?.has(id));
