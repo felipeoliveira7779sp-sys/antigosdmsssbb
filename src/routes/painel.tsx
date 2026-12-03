@@ -18,6 +18,7 @@ import {
   deleteProduct,
   fetchOrdersReport,
   cancelOrderFromReport,
+  updateOrderStatus,
   loginAdmin,
   saveCategory,
   saveProduct,
@@ -308,6 +309,29 @@ function PainelConteudo({ password }: { password: string }) {
     queryFn: () => doFetchOrdersReport({ data: { password, startDate: dataInicioAtiva, endDate: dataFimAtiva, dateField: tipoFiltroData } }),
     enabled: Boolean(password && dataInicioAtiva && dataFimAtiva && dataFimAtiva >= dataInicioAtiva),
   });
+
+  const [telaCozinha, setTelaCozinha] = useState(false);
+  const { data: pedidosCozinhaData, isLoading: carregandoCozinha, refetch: atualizarCozinha } = useQuery({
+    queryKey: ["kitchen-orders", password, hojeISO()],
+    queryFn: () => doFetchOrdersReport({ data: { password, startDate: hojeISO(), endDate: hojeISO(), dateField: "agendada" } }),
+    enabled: Boolean(password),
+    refetchInterval: 10000,
+    refetchIntervalInBackground: true,
+  });
+  const doUpdateOrderStatus = useServerFn(updateOrderStatus);
+  const pedidosCozinha = (pedidosCozinhaData?.orders ?? []).filter((p: any) => String(p.status ?? "novo").toLowerCase() !== "cancelado");
+  async function mudarStatusPedido(pedido: any, status: "novo" | "em_preparo" | "pronto") {
+    try {
+      await doUpdateOrderStatus({ data: { password, orderId: String(pedido.id), status } });
+      await Promise.all([atualizarCozinha(), atualizarRelatorio()]);
+      flash(status === "em_preparo" ? "Pedido enviado para preparo." : status === "pronto" ? "Pedido marcado como pronto." : "Pedido voltou para novos.");
+    } catch (e) { flash(explicarErro(e), true); }
+  }
+  const colunasCozinha = [
+    { status: "novo" as const, titulo: "Novos", cor: "#d97706", pedidos: pedidosCozinha.filter((p: any) => !["em_preparo", "pronto", "entregue"].includes(String(p.status ?? "novo").toLowerCase())) },
+    { status: "em_preparo" as const, titulo: "Em preparo", cor: "#2563eb", pedidos: pedidosCozinha.filter((p: any) => String(p.status).toLowerCase() === "em_preparo") },
+    { status: "pronto" as const, titulo: "Prontos", cor: "#16a34a", pedidos: pedidosCozinha.filter((p: any) => String(p.status).toLowerCase() === "pronto") },
+  ];
 
   const todosPedidosRelatorio = relatorio?.orders ?? [];
   const pedidosCancelados = todosPedidosRelatorio.filter((p: any) => String(p.status ?? "").toLowerCase() === "cancelado");
@@ -801,6 +825,53 @@ function PainelConteudo({ password }: { password: string }) {
           </div>
         ) : null}
 
+
+        {/* ---------- Painel da cozinha ---------- */}
+        <section style={{ ...secao, padding: 20, marginBottom: 16 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <div>
+              <p className="admin-eyebrow" style={{ marginBottom: 5 }}>OPERAÇÃO DA LOJA</p>
+              <h2 className="admin-section-heading" style={{ padding: 0, cursor: "default" }}>👩‍🍳 Painel da cozinha</h2>
+              <p style={{ ...dica, marginTop: 7, marginBottom: 0 }}>Pedidos de hoje organizados por etapa. Atualiza automaticamente a cada 10 segundos.</p>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" style={btnGhost} onClick={() => void atualizarCozinha()} disabled={carregandoCozinha}>↻ Atualizar</button>
+              <button type="button" style={btn} onClick={() => setTelaCozinha((v) => !v)}>{telaCozinha ? "Voltar ao painel" : "Abrir modo cozinha"}</button>
+            </div>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 12, marginTop: 16 }}>
+            {colunasCozinha.map((coluna) => (
+              <div key={coluna.status} style={{ minWidth: 0, background: "var(--bs-surface-soft)", border: "1px solid var(--bs-line)", borderRadius: 14, padding: 12 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 12 }}>
+                  <b style={{ color: coluna.cor }}>{coluna.titulo}</b>
+                  <span style={{ borderRadius: 20, padding: "3px 9px", background: "var(--bs-card)", fontWeight: 800, fontSize: "0.8rem" }}>{coluna.pedidos.length}</span>
+                </div>
+                <div style={{ display: "grid", gap: 10 }}>
+                  {coluna.pedidos.map((p: any) => (
+                    <article key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 12, padding: 12 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "start" }}>
+                        <b style={{ fontSize: "0.86rem" }}>{"#" + String(p.id).slice(0, 8).toUpperCase()}</b>
+                        <span style={{ color: "var(--bs-muted)", fontSize: "0.72rem", textAlign: "right" }}>{p.order_mode === "agendado" ? p.scheduled_time : "Assim que possível"}</span>
+                      </div>
+                      <p style={{ fontWeight: 800, margin: "7px 0 3px" }}>{p.customer_name}</p>
+                      <p style={{ fontSize: "0.76rem", color: "var(--bs-muted)", margin: "0 0 8px" }}>{p.order_type === "entrega" ? "🚚 Entrega" : "🛍️ Retirada"}{p.order_type === "entrega" && p.address ? " • " + p.address : ""}</p>
+                      <div style={{ fontSize: "0.82rem", lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{resumoItensPedido(p.items) || "Itens não informados"}</div>
+                      {p.items?.some((item: any) => item.obs) ? <p style={{ margin: "8px 0 0", padding: 8, borderRadius: 8, background: "var(--bs-surface-soft)", fontSize: "0.76rem" }}>Observações: {p.items.filter((item: any) => item.obs).map((item: any) => item.obs).join(" • ")}</p> : null}
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
+                        {coluna.status === "novo" ? <button type="button" style={{ ...btn, flex: 1, padding: "8px 9px", fontSize: "0.76rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Iniciar preparo</button> : null}
+                        {coluna.status === "em_preparo" ? <button type="button" style={{ ...btn, flex: 1, padding: "8px 9px", fontSize: "0.76rem" }} onClick={() => void mudarStatusPedido(p, "pronto")}>Marcar pronto</button> : null}
+                        {coluna.status === "pronto" ? <button type="button" style={btnGhost} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Voltar ao preparo</button> : null}
+                      </div>
+                    </article>
+                  ))}
+                  {!coluna.pedidos.length ? <p style={{ ...dica, textAlign: "center", padding: "16px 4px", margin: 0 }}>Nenhum pedido nesta etapa.</p> : null}
+                </div>
+              </div>
+            ))}
+          </div>
+          {carregandoCozinha ? <p style={{ ...dica, marginTop: 10 }}>Carregando pedidos...</p> : null}
+          {telaCozinha ? <p style={{ ...dica, marginTop: 10, marginBottom: 0 }}>Modo cozinha ativado: mantenha esta tela aberta para acompanhar a fila. Use o botão acima para voltar ao painel completo.</p> : null}
+        </section>
 
         {/* ---------- Relatórios & vendas ---------- */}
         <section className="admin-reports" style={{ ...secao, padding: 20 }}>
