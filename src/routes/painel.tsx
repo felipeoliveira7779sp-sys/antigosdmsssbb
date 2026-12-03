@@ -295,12 +295,17 @@ function PainelConteudo({ password }: { password: string }) {
   const doFetchOrdersReport = useServerFn(fetchOrdersReport);
   const doCancelOrderFromReport = useServerFn(cancelOrderFromReport);
 
+  const [tipoFiltroData, setTipoFiltroData] = useState<"pedido" | "agendada">("pedido");
   const [periodoInicio, setPeriodoInicio] = useState(() => hojeISO());
   const [periodoFim, setPeriodoFim] = useState(() => hojeISO());
+  const [agendadaInicio, setAgendadaInicio] = useState(() => hojeISO());
+  const [agendadaFim, setAgendadaFim] = useState(() => hojeISO());
+  const dataInicioAtiva = tipoFiltroData === "pedido" ? periodoInicio : agendadaInicio;
+  const dataFimAtiva = tipoFiltroData === "pedido" ? periodoFim : agendadaFim;
   const { data: relatorio, isLoading: carregandoRelatorio, error: erroRelatorio, refetch: atualizarRelatorio } = useQuery({
-    queryKey: ["orders-report", password, periodoInicio, periodoFim],
-    queryFn: () => doFetchOrdersReport({ data: { password, startDate: periodoInicio, endDate: periodoFim } }),
-    enabled: Boolean(password && periodoInicio && periodoFim && periodoFim >= periodoInicio),
+    queryKey: ["orders-report", password, tipoFiltroData, dataInicioAtiva, dataFimAtiva],
+    queryFn: () => doFetchOrdersReport({ data: { password, startDate: dataInicioAtiva, endDate: dataFimAtiva, dateField: tipoFiltroData } }),
+    enabled: Boolean(password && dataInicioAtiva && dataFimAtiva && dataFimAtiva >= dataInicioAtiva),
   });
 
   const todosPedidosRelatorio = relatorio?.orders ?? [];
@@ -347,10 +352,41 @@ function PainelConteudo({ password }: { password: string }) {
 
   function aplicarPeriodo(tipo: "hoje" | "7dias" | "mes") {
     const fim = hojeISO();
-    if (tipo === "hoje") { setPeriodoInicio(fim); setPeriodoFim(fim); return; }
-    if (tipo === "7dias") { setPeriodoInicio(deslocarDiaISO(fim, -6)); setPeriodoFim(fim); return; }
-    setPeriodoInicio(`${fim.slice(0,7)}-01`);
-    setPeriodoFim(fim);
+    const setInicio = tipoFiltroData === "pedido" ? setPeriodoInicio : setAgendadaInicio;
+    const setFim = tipoFiltroData === "pedido" ? setPeriodoFim : setAgendadaFim;
+    if (tipo === "hoje") { setInicio(fim); setFim(fim); return; }
+    if (tipo === "7dias") { setInicio(deslocarDiaISO(fim, -6)); setFim(fim); return; }
+    setInicio(`${fim.slice(0,7)}-01`);
+    setFim(fim);
+  }
+  function reenviarPedidoWhatsApp(p: any) {
+    const entrega = p.order_type === "entrega";
+    const agendamento = p.order_mode === "agendado"
+      ? `${p.scheduled_date ? new Date(`${p.scheduled_date}T12:00:00`).toLocaleDateString("pt-BR") : "Data não informada"} às ${p.scheduled_time || "a combinar"}`
+      : "Assim que possível";
+    const endereco = String(p.address || "").trim();
+    const mapa = entrega && endereco
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([endereco, p.cep || "", "Rio Branco AC"].filter(Boolean).join(", "))}`
+      : "";
+    const mensagem = [
+      "🚚 *PEDIDO — Bella Salgadinhos*",
+      `🧾 *Pedido:* ${p.id}`,
+      `👤 *Cliente:* ${p.customer_name || "Não informado"}`,
+      `📱 *Telefone:* ${p.customer_phone || "Não informado"}`,
+      `📅 *Agendamento:* ${agendamento}`,
+      `📦 *Tipo:* ${entrega ? "Entrega" : "Retirada"}`,
+      entrega ? `📍 *Endereço:* ${endereco || "Não informado"}` : "",
+      entrega && p.cep ? `📮 *CEP:* ${p.cep}` : "",
+      mapa ? `🗺️ *Abrir localização no Google Maps:* ${mapa}` : "",
+      entrega && p.distance_km != null ? `📏 *Distância:* ~${Number(p.distance_km).toLocaleString("pt-BR")} km${p.distance_estimated ? " (estimada)" : ""}` : "",
+      `🛍️ *Itens:* ${resumoItensPedido(p.items) || "Não informado"}`,
+      `💳 *Pagamento:* ${textoPagamento(p.payment_method)}`,
+      p.change_for ? `💵 *Troco para:* ${p.change_for}` : "",
+      entrega ? `🛵 *Taxa de entrega:* ${money(Number(p.delivery_fee || 0))}` : "",
+      Number(p.surcharge || 0) > 0 ? `➕ *Taxa adicional:* ${money(Number(p.surcharge))}` : "",
+      `💰 *Total:* ${money(Number(p.total || 0))}`,
+    ].filter(Boolean).join("\\n");
+    window.open(`https://wa.me/?text=${encodeURIComponent(mensagem)}`, "_blank", "noopener,noreferrer");
   }
   function exportarRelatorioCSV() {
     const cabecalho = ["ID","Data/hora do registro","Cliente","Telefone","Tipo","Agendamento","Pagamento","Itens","Subtotal","Frete","Taxa adicional","Total","Status"];
@@ -766,12 +802,18 @@ function PainelConteudo({ password }: { password: string }) {
             <button type="button" style={btnGhost} onClick={() => aplicarPeriodo("7dias")}>Últimos 7 dias</button>
             <button type="button" style={btnGhost} onClick={() => aplicarPeriodo("mes")}>Este mês</button>
           </div>
+          <label style={{ ...dica, display: "block" }}>Filtrar relatório por
+            <select value={tipoFiltroData} onChange={(e) => setTipoFiltroData(e.target.value as "pedido" | "agendada")} style={{ ...input, display: "block", marginTop: 5, maxWidth: 340 }}>
+              <option value="pedido">Data em que o pedido foi realizado</option>
+              <option value="agendada">Data agendada para entrega/retirada</option>
+            </select>
+          </label>
           <div className="admin-report-dates">
             <label style={{ ...dica, display: "block" }}>Data inicial
-              <input aria-label="Data inicial do relatório" type="date" style={{ ...input, display: "block", marginTop: 5 }} value={periodoInicio} max={periodoFim || undefined} onChange={(e) => setPeriodoInicio(e.target.value)} />
+              <input aria-label="Data inicial do relatório" type="date" style={{ ...input, display: "block", marginTop: 5 }} value={dataInicioAtiva} max={dataFimAtiva || undefined} onChange={(e) => tipoFiltroData === "pedido" ? setPeriodoInicio(e.target.value) : setAgendadaInicio(e.target.value)} />
             </label>
             <label style={{ ...dica, display: "block" }}>Data final
-              <input aria-label="Data final do relatório" type="date" style={{ ...input, display: "block", marginTop: 5 }} value={periodoFim} min={periodoInicio || undefined} onChange={(e) => setPeriodoFim(e.target.value)} />
+              <input aria-label="Data final do relatório" type="date" style={{ ...input, display: "block", marginTop: 5 }} value={dataFimAtiva} min={dataInicioAtiva || undefined} onChange={(e) => tipoFiltroData === "pedido" ? setPeriodoFim(e.target.value) : setAgendadaFim(e.target.value)} />
             </label>
             <button type="button" style={btnGhost} onClick={() => void atualizarRelatorio()} disabled={carregandoRelatorio}>Atualizar</button>
           </div>
@@ -819,23 +861,24 @@ function PainelConteudo({ password }: { password: string }) {
                 <button type="button" style={btn} onClick={exportarRelatorioCSV}>Exportar planilha CSV</button>
                 <button type="button" style={btnGhost} onClick={() => window.print()}>Imprimir fechamento</button>
               </div>
-              <h3 className="admin-report-list-title">Pedidos válidos do período ({pedidosRelatorio.length})</h3>
+              <h3 className="admin-report-list-title">Pedidos válidos — {tipoFiltroData === "pedido" ? "data do pedido" : "data agendada"} ({pedidosRelatorio.length})</h3>
               <div className="admin-report-table-wrap">
                 <table className="admin-report-table">
-                  <thead><tr><th>Data</th><th>Cliente</th><th>Itens</th><th>Pagamento</th><th>Tipo</th><th>Total</th><th>Ação</th></tr></thead>
+                  <thead><tr><th>Data do pedido</th><th>Cliente / endereço</th><th>Agendamento</th><th>Itens</th><th>Pagamento</th><th>Tipo</th><th>Total</th><th>Ações</th></tr></thead>
                   <tbody>
                     {pedidosRelatorio.map((p: any) => (
                       <tr key={p.id}>
                         <td>{new Date(p.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Rio_Branco" })}</td>
-                        <td><b>{p.customer_name}</b><small>{p.customer_phone}</small></td>
+                        <td><b>{p.customer_name}</b><small>{p.customer_phone}</small>{p.order_type === "entrega" ? <small>{p.address || "Endereço não informado"}{p.cep ? ` — CEP ${p.cep}` : ""}</small> : null}</td>
+                        <td>{p.order_mode === "agendado" ? <b>{p.scheduled_date ? new Date(`${p.scheduled_date}T12:00:00`).toLocaleDateString("pt-BR") : "Data não informada"}<small>{p.scheduled_time || "Horário não informado"}</small></b> : "Assim que possível"}</td>
                         <td>{resumoItensPedido(p.items)}</td>
                         <td>{textoPagamento(p.payment_method)}</td>
                         <td>{p.order_type === "entrega" ? "Entrega" : "Retirada"}</td>
                         <td><b>{money(Number(p.total ?? 0))}</b></td>
-                        <td><button type="button" style={btnGhost} onClick={() => void cancelarPedidoRelatorio(p)}>Cancelar</button></td>
+                        <td><div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 112 }}><button type="button" style={btnGhost} onClick={() => reenviarPedidoWhatsApp(p)}>Reenviar WhatsApp</button><button type="button" style={btnGhost} onClick={() => void cancelarPedidoRelatorio(p)}>Cancelar</button></div></td>
                       </tr>
                     ))}
-                    {!pedidosRelatorio.length ? <tr><td colSpan={7}>Nenhum pedido ativo neste período.</td></tr> : null}
+                    {!pedidosRelatorio.length ? <tr><td colSpan={8}>Nenhum pedido ativo neste período.</td></tr> : null}
                   </tbody>
                 </table>
               </div>
