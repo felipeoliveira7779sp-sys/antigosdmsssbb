@@ -296,6 +296,7 @@ function PainelConteudo({ password }: { password: string }) {
   const doCancelOrderFromReport = useServerFn(cancelOrderFromReport);
 
   const [tipoFiltroData, setTipoFiltroData] = useState<"pedido" | "agendada">("pedido");
+  const [ordemAgendamento, setOrdemAgendamento] = useState<"asc" | "desc">("asc");
   const [periodoInicio, setPeriodoInicio] = useState(() => hojeISO());
   const [periodoFim, setPeriodoFim] = useState(() => hojeISO());
   const [agendadaInicio, setAgendadaInicio] = useState(() => hojeISO());
@@ -311,6 +312,17 @@ function PainelConteudo({ password }: { password: string }) {
   const todosPedidosRelatorio = relatorio?.orders ?? [];
   const pedidosCancelados = todosPedidosRelatorio.filter((p: any) => String(p.status ?? "").toLowerCase() === "cancelado");
   const pedidosRelatorio = todosPedidosRelatorio.filter((p: any) => String(p.status ?? "").toLowerCase() !== "cancelado");
+  const pedidosRelatorioOrdenados = [...pedidosRelatorio].sort((a: any, b: any) => {
+    const aAgendado = a.order_mode === "agendado" && (a.scheduled_date || a.scheduled_time);
+    const bAgendado = b.order_mode === "agendado" && (b.scheduled_date || b.scheduled_time);
+    // "Assim que possível" fica no início como prioridade; os agendados seguem em ordem cronológica.
+    if (!aAgendado && bAgendado) return -1;
+    if (aAgendado && !bAgendado) return 1;
+    const chave = (p: any) => `${p.scheduled_date || "9999-12-31"}T${p.scheduled_time || "23:59"}`;
+    const comparacao = chave(a).localeCompare(chave(b));
+    return (ordemAgendamento === "asc" ? comparacao : -comparacao) ||
+      String(a.created_at || "").localeCompare(String(b.created_at || ""));
+  });
   const faturamentoRelatorio = pedidosRelatorio.reduce((s: number, p: any) => s + Number(p.total ?? 0), 0);
   const freteRelatorio = pedidosRelatorio.reduce((s: number, p: any) => s + Number(p.delivery_fee ?? 0), 0);
   const ticketMedio = pedidosRelatorio.length ? faturamentoRelatorio / pedidosRelatorio.length : 0;
@@ -864,9 +876,9 @@ function PainelConteudo({ password }: { password: string }) {
               <h3 className="admin-report-list-title">Pedidos válidos — {tipoFiltroData === "pedido" ? "data do pedido" : "data agendada"} ({pedidosRelatorio.length})</h3>
               <div className="admin-report-table-wrap">
                 <table className="admin-report-table">
-                  <thead><tr><th>Data do pedido</th><th>Cliente / endereço</th><th>Agendamento</th><th>Itens</th><th>Pagamento</th><th>Tipo</th><th>Total</th><th>Ações</th></tr></thead>
+                  <thead><tr><th>Data do pedido</th><th>Cliente / endereço</th><th><button type="button" onClick={() => setOrdemAgendamento((atual) => atual === "asc" ? "desc" : "asc")} aria-label="Alternar ordem dos agendamentos" title="Alternar ordem dos horários" style={{ border: 0, background: "transparent", color: "inherit", font: "inherit", fontWeight: 800, cursor: "pointer", padding: 0, whiteSpace: "nowrap" }}>Agendamento {ordemAgendamento === "asc" ? "↑" : "↓"}</button></th><th>Itens</th><th>Pagamento</th><th>Tipo</th><th>Total</th><th>Ações</th></tr></thead>
                   <tbody>
-                    {pedidosRelatorio.map((p: any) => (
+                    {pedidosRelatorioOrdenados.map((p: any) => (
                       <tr key={p.id}>
                         <td>{new Date(p.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Rio_Branco" })}</td>
                         <td><b>{p.customer_name}</b><small>{p.customer_phone}</small>{p.order_type === "entrega" ? <small>{p.address || "Endereço não informado"}{p.cep ? ` — CEP ${p.cep}` : ""}</small> : null}</td>
