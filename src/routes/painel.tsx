@@ -385,7 +385,7 @@ function PainelConteudo({ password }: { password: string }) {
       entrega ? `🛵 *Taxa de entrega:* ${money(Number(p.delivery_fee || 0))}` : "",
       Number(p.surcharge || 0) > 0 ? `➕ *Taxa adicional:* ${money(Number(p.surcharge))}` : "",
       `💰 *Total:* ${money(Number(p.total || 0))}`,
-    ].filter(Boolean).join("\\n");
+    ].filter(Boolean).join("\n");
     window.open(`https://wa.me/?text=${encodeURIComponent(mensagem)}`, "_blank", "noopener,noreferrer");
   }
   function exportarRelatorioCSV() {
@@ -399,7 +399,7 @@ function PainelConteudo({ password }: { password: string }) {
     const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.href = url; link.download = `bella-relatorio-${periodoInicio}-a-${periodoFim}.csv`;
+    link.href = url; link.download = `bella-relatorio-${dataInicioAtiva}-a-${dataFimAtiva}.csv`;
     link.click(); URL.revokeObjectURL(url);
   }
 
