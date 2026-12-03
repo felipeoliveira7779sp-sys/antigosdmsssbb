@@ -322,7 +322,37 @@ function PainelConteudo({ password }: { password: string }) {
     refetchIntervalInBackground: true,
   });
   const doUpdateOrderStatus = useServerFn(updateOrderStatus);
-  const pedidosCozinha = (pedidosCozinhaData?.orders ?? []).filter((p: any) => !["cancelado", "entregue"].includes(String(p.status ?? "novo").toLowerCase()));
+  const pedidosCozinha = (pedidosCozinhaData?.orders ?? []).filter((p: any) => {
+    const status = String(p.status ?? "novo").toLowerCase();
+    return status !== "cancelado" && status !== "entregue";
+  });
+  const agoraCozinha = (() => {
+    const partes = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Rio_Branco", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(new Date());
+    const valor = (tipo: string) => partes.find((parte) => parte.type === tipo)?.value ?? "";
+    return { data: `${valor("year")}-${valor("month")}-${valor("day")}`, hora: `${valor("hour")}:${valor("minute")}` };
+  })();
+  function prioridadeCozinha(p: any) {
+    const imediato = p.order_mode !== "agendado";
+    const horario = String(p.scheduled_time || "").slice(0, 5);
+    const criado = p.created_at ? new Date(p.created_at).getTime() : 0;
+    const minutosAberto = criado ? Math.max(0, Math.floor((Date.now() - criado) / 60000)) : 0;
+    if (imediato) return { nivel: 0, texto: minutosAberto >= 15 ? "Aguardando há mais de 15 min" : "Preparar agora", urgente: minutosAberto >= 15, minutosAberto };
+    if (!horario) return { nivel: 2, texto: "Agendado", urgente: false, minutosAberto };
+    const passou = horario < agoraCozinha.hora;
+    if (passou) {
+      const [h, m] = horario.split(":").map(Number);
+      const [ah, am] = agoraCozinha.hora.split(":").map(Number);
+      const atraso = (ah * 60 + am) - (h * 60 + m);
+      return { nivel: atraso >= 15 ? 0 : 1, texto: atraso >= 15 ? `Atrasado há ${atraso} min` : "Horário chegou", urgente: atraso >= 15, minutosAberto };
+    }
+    const [h, m] = horario.split(":").map(Number);
+    const [ah, am] = agoraCozinha.hora.split(":").map(Number);
+    const falta = (h * 60 + m) - (ah * 60 + am);
+    return { nivel: falta <= 30 ? 1 : 2, texto: falta <= 30 ? `Agendado • em ${falta} min` : `Agendado • ${horario}`, urgente: false, minutosAberto };
+  }
   useEffect(() => {
     if (!pedidosCozinhaData) return;
     const atuais = new Set(pedidosCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").map((p: any) => String(p.id)));
@@ -369,9 +399,9 @@ function PainelConteudo({ password }: { password: string }) {
     } catch (e) { flash(explicarErro(e), true); }
   }
   const colunasCozinha = [
-    { status: "novo" as const, titulo: "Novos", cor: "#d97706", pedidos: pedidosCozinha.filter((p: any) => !["em_preparo", "pronto", "entregue"].includes(String(p.status ?? "novo").toLowerCase())) },
-    { status: "em_preparo" as const, titulo: "Em preparo", cor: "#2563eb", pedidos: pedidosCozinha.filter((p: any) => String(p.status).toLowerCase() === "em_preparo") },
-    { status: "pronto" as const, titulo: "Prontos", cor: "#16a34a", pedidos: pedidosCozinha.filter((p: any) => String(p.status).toLowerCase() === "pronto") },
+    { status: "novo" as const, titulo: "Novos pedidos", cor: "#d97706", pedidos: pedidosCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").sort((a: any, b: any) => prioridadeCozinha(a).nivel - prioridadeCozinha(b).nivel || String(a.scheduled_time || "").localeCompare(String(b.scheduled_time || "")) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
+    { status: "em_preparo" as const, titulo: "Em preparo", cor: "#2563eb", pedidos: pedidosCozinha.filter((p: any) => String(p.status).toLowerCase() === "em_preparo").sort((a: any,b: any) => String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
+    { status: "pronto" as const, titulo: "Prontos para sair", cor: "#16a34a", pedidos: pedidosCozinha.filter((p: any) => String(p.status).toLowerCase() === "pronto").sort((a: any,b: any) => String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
   ];
 
   const todosPedidosRelatorio = relatorio?.orders ?? [];
@@ -874,7 +904,7 @@ function PainelConteudo({ password }: { password: string }) {
             <span>
               <span className="admin-eyebrow" style={{ display: "block", marginBottom: 5 }}>OPERAÇÃO DA LOJA</span>
               <strong className="admin-section-heading" style={{ padding: 0 }}>👩‍🍳 Painel da cozinha</strong>
-              <span style={{ display: "block", ...dica, marginTop: 6, marginBottom: 0 }}>Novos, em preparo e prontos • atualização automática a cada 10 segundos</span>
+              <span style={{ display: "block", ...dica, marginTop: 6, marginBottom: 0 }}>Fila organizada por horário • atualização automática a cada 10 segundos</span>
             </span>
             <span aria-hidden="true" style={{ color: "var(--bs-brand)", fontSize: "1.5rem", flexShrink: 0 }}>{cozinhaAberta ? "⌃" : "⌄"}</span>
           </button>
@@ -885,23 +915,27 @@ function PainelConteudo({ password }: { password: string }) {
               <button type="button" style={btn} onClick={() => setTelaCozinha((v) => !v)}>{telaCozinha ? "Voltar ao painel" : "Tela cheia"}</button>
               <span style={{ ...dica, margin: 0 }}>O som avisa quando um pedido novo entrar.</span>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(270px, 1fr))", gap: 10, overflowX: "auto", alignItems: "start", paddingBottom: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 285px), 1fr))", gap: 12, alignItems: "start", paddingBottom: 8 }}>
               {colunasCozinha.map((coluna) => (
-                <div key={coluna.status} style={{ minWidth: 270, background: "var(--bs-surface-soft)", border: "1px solid var(--bs-line)", borderRadius: 12, padding: 9 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 9, padding: "2px 3px" }}>
-                    <b style={{ color: coluna.cor, fontSize: "0.9rem" }}>{coluna.titulo}</b>
-                    <span style={{ borderRadius: 20, padding: "2px 8px", background: "var(--bs-card)", fontWeight: 800, fontSize: "0.76rem" }}>{coluna.pedidos.length}</span>
-                  </div>
-                  <div style={{ display: "grid", gap: 8, maxHeight: telaCozinha ? "calc(100vh - 150px)" : 520, overflowY: "auto", paddingRight: 2 }}>
+                <details key={coluna.status} open style={{ minWidth: 0, background: "var(--bs-surface-soft)", border: "1px solid var(--bs-line)", borderRadius: 12, padding: 9 }}>
+                  <summary style={{ display: "flex", listStyle: "none", cursor: "pointer", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "5px 3px", fontWeight: 800, color: coluna.cor }}>
+                    <span>{coluna.titulo}</span>
+                    <span style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                      <span style={{ borderRadius: 20, padding: "2px 8px", background: "var(--bs-card)", color: "var(--bs-ink)", fontWeight: 800, fontSize: "0.76rem" }}>{coluna.pedidos.length}</span>
+                      <span aria-hidden="true" style={{ color: "var(--bs-muted)" }}>⌄</span>
+                    </span>
+                  </summary>
+                  <div style={{ display: "grid", gap: 8, maxHeight: telaCozinha ? "calc(100vh - 190px)" : 520, overflowY: "auto", padding: "9px 2px 2px" }}>
                     {coluna.pedidos.map((p: any) => {
                       const criado = p.created_at ? new Date(p.created_at).getTime() : 0;
+                      const prioridade = prioridadeCozinha(p);
                       const minutos = criado ? Math.max(0, Math.floor((Date.now() - criado) / 60000)) : null;
-                      const urgente = coluna.status === "novo" && (p.order_mode !== "agendado" || !p.scheduled_time) && (minutos ?? 0) >= 15;
+                      const urgente = coluna.status === "novo" && prioridade.urgente;
                       const itens = Array.isArray(p.items) ? p.items : [];
                       return <article key={p.id} style={{ background: "var(--bs-card)", border: urgente ? "1px solid #dc2626" : "1px solid var(--bs-line)", borderLeft: urgente ? "4px solid #dc2626" : "3px solid " + coluna.cor, borderRadius: 10, padding: 10 }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
                           <b style={{ fontSize: "0.8rem" }}>{"#" + String(p.id).slice(0, 8).toUpperCase()}</b>
-                          <span style={{ fontSize: "0.7rem", fontWeight: 800, color: urgente ? "#dc2626" : "var(--bs-muted)" }}>{urgente ? "⚠ PRIORIDADE • " : ""}{p.order_mode === "agendado" ? (p.scheduled_time || "Agendado") : "Imediato"}</span>
+                          <span style={{ fontSize: "0.7rem", fontWeight: 800, color: urgente ? "#dc2626" : coluna.cor, textAlign: "right" }}>{urgente ? "⚠ " : ""}{coluna.status === "novo" ? prioridade.texto : (p.order_mode === "agendado" ? (p.scheduled_time || "Agendado") : "Imediato")}</span>
                         </div>
                         <div style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "baseline", marginTop: 5 }}>
                           <b style={{ fontSize: "0.86rem" }}>{p.customer_name || "Cliente"}</b>
@@ -926,13 +960,13 @@ function PainelConteudo({ password }: { password: string }) {
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 9 }}>
                           {coluna.status === "novo" ? <button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Iniciar preparo</button> : null}
                           {coluna.status === "em_preparo" ? <button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "pronto")}>Marcar pronto</button> : null}
-                          {coluna.status === "pronto" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Voltar</button><button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "entregue")}>✓ Concluir / Entregar</button></> : null}
+                          {coluna.status === "pronto" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Voltar</button><button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "entregue")}>✓ Despachar / Concluir</button></> : null}
                         </div>
                       </article>;
                     })}
                     {!coluna.pedidos.length ? <p style={{ ...dica, textAlign: "center", padding: "14px 4px", margin: 0 }}>Nenhum pedido nesta etapa.</p> : null}
                   </div>
-                </div>
+                </details>
               ))}
             </div>
             {carregandoCozinha ? <p style={{ ...dica, marginTop: 8 }}>Carregando pedidos...</p> : null}
