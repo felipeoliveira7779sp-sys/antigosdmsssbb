@@ -918,7 +918,7 @@ function PainelConteudo({ password }: { password: string }) {
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 285px), 1fr))", gap: 12, alignItems: "start", paddingBottom: 8 }}>
               {colunasCozinha.map((coluna) => (
-                <details key={coluna.status} open={colunasCozinhaAbertas[coluna.status]} onToggle={(e) => setColunasCozinhaAbertas((atual) => ({ ...atual, [coluna.status]: e.currentTarget.open }))} style={{ minWidth: 0, background: "var(--bs-surface-soft)", border: "1px solid var(--bs-line)", borderRadius: 12, padding: 9 }}>
+                <details key={coluna.status} open={colunasCozinhaAbertas[coluna.status]} onToggle={(e) => { const aberto = e.currentTarget.open; setColunasCozinhaAbertas((atual) => ({ ...atual, [coluna.status]: aberto })); }} style={{ minWidth: 0, background: "var(--bs-surface-soft)", border: "1px solid var(--bs-line)", borderRadius: 12, padding: 9 }}>
                   <summary style={{ display: "flex", listStyle: "none", cursor: "pointer", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "5px 3px", fontWeight: 800, color: coluna.cor }}>
                     <span>{coluna.titulo}</span>
                     <span style={{ display: "flex", alignItems: "center", gap: 7 }}>
