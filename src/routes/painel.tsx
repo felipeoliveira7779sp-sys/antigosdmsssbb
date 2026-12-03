@@ -827,7 +827,7 @@ function PainelConteudo({ password }: { password: string }) {
 
 
         {/* ---------- Painel da cozinha ---------- */}
-        <section style={{ ...secao, padding: 20, marginBottom: 16 }}>
+        <section style={telaCozinha ? { ...secao, position: "fixed", inset: 0, zIndex: 9999, overflowY: "auto", borderRadius: 0, padding: 20, margin: 0, background: "var(--bs-card)" } : { ...secao, padding: 20, marginBottom: 16 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <div>
               <p className="admin-eyebrow" style={{ marginBottom: 5 }}>OPERAÇÃO DA LOJA</p>
@@ -839,7 +839,7 @@ function PainelConteudo({ password }: { password: string }) {
               <button type="button" style={btn} onClick={() => setTelaCozinha((v) => !v)}>{telaCozinha ? "Voltar ao painel" : "Abrir modo cozinha"}</button>
             </div>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 12, marginTop: 16 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 12, marginTop: 16 }}>
             {colunasCozinha.map((coluna) => (
               <div key={coluna.status} style={{ minWidth: 0, background: "var(--bs-surface-soft)", border: "1px solid var(--bs-line)", borderRadius: 14, padding: 12 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 12 }}>
