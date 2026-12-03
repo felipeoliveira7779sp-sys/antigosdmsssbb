@@ -288,6 +288,7 @@ const ordersReportSchema = z.object({
   password: z.string(),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dateField: z.enum(["pedido", "agendada"]).default("pedido"),
 });
 
 function nextDateISO(value: string) {
@@ -305,16 +306,21 @@ export const fetchOrdersReport = createServerFn({ method: "POST" })
       throw new Error("A data final não pode ser anterior à data inicial.");
     }
     const db = await admin();
-    const start = new Date(`${data.startDate}T00:00:00-05:00`).toISOString();
-    const end = new Date(`${nextDateISO(data.endDate)}T00:00:00-05:00`).toISOString();
+    const colunaData = data.dateField === "agendada" ? "scheduled_date" : "created_at";
+    const start = data.dateField === "agendada"
+      ? data.startDate
+      : new Date(`${data.startDate}T00:00:00-05:00`).toISOString();
+    const end = data.dateField === "agendada"
+      ? nextDateISO(data.endDate)
+      : new Date(`${nextDateISO(data.endDate)}T00:00:00-05:00`).toISOString();
     const { data: rows, error, count } = await db
       .from("orders")
       .select(
-        "id, created_at, customer_name, customer_phone, order_type, order_mode, scheduled_date, scheduled_time, payment_method, delivery_fee, surcharge, subtotal, total, items, status",
+        "id, created_at, customer_name, customer_phone, order_type, order_mode, scheduled_date, scheduled_time, payment_method, change_for, cep, address, distance_km, distance_estimated, delivery_fee, surcharge, subtotal, total, items, status",
         { count: "exact" },
       )
-      .gte("created_at", start)
-      .lt("created_at", end)
+      .gte(colunaData, start)
+      .lt(colunaData, end)
       .order("created_at", { ascending: false })
       .range(0, 4999);
     if (error) throw new Error("Não foi possível carregar os relatórios: " + error.message);
