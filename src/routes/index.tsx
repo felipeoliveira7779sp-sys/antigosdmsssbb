@@ -120,6 +120,42 @@ function Cardapio() {
   const [tipo, setTipo] = useState<"entrega" | "retirada">("entrega");
   const [nome, setNome] = useState("");
   const [tel, setTel] = useState("");
+  const [ultimoToken, setUltimoToken] = useState("");
+  const [perfilCarregado, setPerfilCarregado] = useState(false);
+
+  useEffect(() => {
+    try {
+      const perfil = JSON.parse(localStorage.getItem("bella_cliente") || "null");
+      if (perfil && typeof perfil === "object") {
+        if (typeof perfil.nome === "string") setNome(perfil.nome);
+        if (typeof perfil.telefone === "string") setTel(formatarTelefone(perfil.telefone));
+      }
+      const tokens = JSON.parse(localStorage.getItem("bella_pedidos_tokens") || "[]");
+      if (Array.isArray(tokens) && tokens.length) setUltimoToken(String(tokens[0]));
+      const repetir = localStorage.getItem("bella_repetir_pedido");
+      if (repetir) {
+        const itens = JSON.parse(repetir);
+        if (Array.isArray(itens) && itens.length && itens.every((item) =>
+          item && typeof item.name === "string" && Number.isInteger(item.qty) && item.qty > 0
+        )) {
+          setCart(itens.slice(0, 100).map((item, i) => ({ ...item, key: Date.now() + i })));
+          setCartOpen(true);
+        }
+        localStorage.removeItem("bella_repetir_pedido");
+      }
+    } catch {
+      localStorage.removeItem("bella_repetir_pedido");
+    } finally {
+      setPerfilCarregado(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!perfilCarregado || !nome.trim() || tel.replace(/\\D/g, "").length < 10) return;
+    try {
+      localStorage.setItem("bella_cliente", JSON.stringify({ nome: nome.trim(), telefone: tel.replace(/\\D/g, "") }));
+    } catch { /* checkout continua mesmo se o navegador bloquear o armazenamento */ }
+  }, [nome, tel, perfilCarregado]);
   const dataLocalRioBranco = (data = new Date()) => {
     const partes = new Intl.DateTimeFormat("en-CA", {
       timeZone: "America/Rio_Branco", year: "numeric", month: "2-digit", day: "2-digit",
@@ -791,6 +827,13 @@ function Cardapio() {
       });
       // Insere o identificador no cabeçalho sem depender de emojis ou formatação especial.
       txt = txt.replace("PEDIDO Nº A DEFINIR", `PEDIDO Nº ${id.slice(0, 8).toUpperCase()}`);
+      try {
+        const salvos = JSON.parse(localStorage.getItem("bella_pedidos_tokens") || "[]");
+        const anteriores = Array.isArray(salvos) ? salvos.filter((t) => typeof t === "string" && /^[a-f0-9]{64}$/i.test(t)) : [];
+        localStorage.setItem("bella_pedidos_tokens", JSON.stringify([trackingToken, ...anteriores.filter((t) => t !== trackingToken)].slice(0, 50)));
+        localStorage.setItem("bella_cliente", JSON.stringify({ nome: nome.trim(), telefone: telefoneDigitos }));
+        setUltimoToken(trackingToken);
+      } catch { /* o pedido não depende do armazenamento local */ }
       const trackingUrl = new URL(`/acompanhar/${trackingToken}`, window.location.origin).toString();
       txt += `\n\n🔎 *Acompanhe seu pedido:* ${trackingUrl}`;
     } catch (e) {
@@ -837,7 +880,7 @@ function Cardapio() {
           <div className="bella-welcome-orbit bella-welcome-orbit-two" aria-hidden="true" />
         </section>
       ) : null}
-      <div className="app-container">
+      <div className="app-container" style={{ paddingBottom: "100px" }}>
         <header>
           <div
             className="store-cover ember-hero"
@@ -938,7 +981,7 @@ function Cardapio() {
       </div>
 
       {qtdTotal > 0 ? (
-        <button className="float-cart-bar visible" onClick={() => setCartOpen(true)}>
+        <button className="float-cart-bar visible" style={{ bottom: "calc(76px + env(safe-area-inset-bottom))" }} onClick={() => setCartOpen(true)}>
           <span className="cart-left">
             <span className="cart-icon" aria-hidden="true">🛒</span>
             <span className="cart-copy"><strong>Ver carrinho</strong><small>{qtdTotal} {qtdTotal === 1 ? "item no pedido" : "itens no pedido"}</small></span>
@@ -947,6 +990,12 @@ function Cardapio() {
           <span className="cart-total">{money(subtotal)}</span>
         </button>
       ) : null}
+
+      <nav aria-label="Navegação do cliente" style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 80, display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 4, padding: "8px 12px calc(8px + env(safe-area-inset-bottom))", background: "rgba(255,255,255,.97)", borderTop: "1px solid #eadfd3", boxShadow: "0 -6px 24px rgba(58,39,20,.08)", backdropFilter: "blur(12px)" }}>
+        <a href="/" aria-current="page" style={{ display: "grid", justifyItems: "center", gap: 3, padding: "5px 2px", color: "#a96f52", textDecoration: "none", fontSize: 11, fontWeight: 850 }}><span style={{ fontSize: 20 }}>🛍️</span>Cardápio</a>
+        <a href={ultimoToken ? `/acompanhar/${ultimoToken}` : "/historico"} style={{ display: "grid", justifyItems: "center", gap: 3, padding: "5px 2px", color: "#66594d", textDecoration: "none", fontSize: 11, fontWeight: 750 }}><span style={{ fontSize: 20 }}>📦</span>Acompanhar</a>
+        <a href="/historico" style={{ display: "grid", justifyItems: "center", gap: 3, padding: "5px 2px", color: "#66594d", textDecoration: "none", fontSize: 11, fontWeight: 750 }}><span style={{ fontSize: 20 }}>🕘</span>Histórico</a>
+      </nav>
 
       <div
         className={`st-overlay ${open || cartOpen ? "active" : ""}`}
