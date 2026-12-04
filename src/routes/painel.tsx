@@ -316,6 +316,7 @@ function PainelConteudo({ password }: { password: string }) {
   const [colunasCozinhaAbertas, setColunasCozinhaAbertas] = useState<Record<string, boolean>>({ novo: true, em_preparo: true, pronto: true });
   const [somCozinhaAtivo, setSomCozinhaAtivo] = useState(false);
   const idsPedidosCozinhaRef = useRef<Set<string> | null>(null);
+  const audioCozinhaRef = useRef<any>(null);
   const doUpdateOrderStatus = useServerFn(updateOrderStatus);
   const doArchiveUnconfirmedOrders = useServerFn(archiveUnconfirmedOrders);
   const [abaCozinha, setAbaCozinha] = useState<"hoje" | "amanha" | "proximos">("hoje");
@@ -380,6 +381,27 @@ function PainelConteudo({ password }: { password: string }) {
     const falta = (h * 60 + m) - (ah * 60 + am);
     return { nivel: falta <= 30 ? 1 : 2, texto: falta <= 30 ? `Agendado • em ${falta} min` : `Agendado • ${horario}`, urgente: false, minutosAberto };
   }
+  function tocarAlertaSonoroCozinha() {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) throw new Error("Áudio não suportado");
+    if (!audioCozinhaRef.current || audioCozinhaRef.current.state === "closed") {
+      audioCozinhaRef.current = new AudioCtx();
+    }
+    const audio = audioCozinhaRef.current;
+    if (audio.state === "suspended") void audio.resume();
+    [0, 0.22].forEach((atraso) => {
+      const oscilador = audio.createOscillator();
+      const volume = audio.createGain();
+      oscilador.type = "sine";
+      oscilador.frequency.value = 880;
+      volume.gain.setValueAtTime(0.0001, audio.currentTime + atraso);
+      volume.gain.exponentialRampToValueAtTime(0.12, audio.currentTime + atraso + 0.025);
+      volume.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + atraso + 0.16);
+      oscilador.connect(volume); volume.connect(audio.destination);
+      oscilador.start(audio.currentTime + atraso);
+      oscilador.stop(audio.currentTime + atraso + 0.17);
+    });
+  }
   useEffect(() => {
     if (!pedidosCozinhaData) return;
     const atuais = new Set(pedidosHojeCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").map((p: any) => String(p.id)));
@@ -387,36 +409,21 @@ function PainelConteudo({ password }: { password: string }) {
     const chegaram = [...atuais].filter((id) => !idsPedidosCozinhaRef.current?.has(id));
     idsPedidosCozinhaRef.current = atuais;
     if (!somCozinhaAtivo || chegaram.length === 0) return;
-    try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioCtx) return;
-      const audio = new AudioCtx();
-      [0, 0.22].forEach((atraso) => {
-        const oscilador = audio.createOscillator();
-        const volume = audio.createGain();
-        oscilador.type = "sine";
-        oscilador.frequency.value = 880;
-        volume.gain.setValueAtTime(0.0001, audio.currentTime + atraso);
-        volume.gain.exponentialRampToValueAtTime(0.12, audio.currentTime + atraso + 0.025);
-        volume.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + atraso + 0.16);
-        oscilador.connect(volume); volume.connect(audio.destination);
-        oscilador.start(audio.currentTime + atraso); oscilador.stop(audio.currentTime + atraso + 0.17);
-      });
-      window.setTimeout(() => void audio.close(), 700);
-    } catch { /* O navegador pode bloquear áudio; a fila continua funcionando normalmente. */ }
+    try { tocarAlertaSonoroCozinha(); }
+    catch { /* O navegador pode bloquear áudio; a fila continua funcionando normalmente. */ }
   }, [pedidosCozinhaData, somCozinhaAtivo]);
   function ativarSomCozinha() {
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (AudioCtx) {
-        const audio = new AudioCtx();
-        const oscilador = audio.createOscillator(); const volume = audio.createGain();
-        oscilador.frequency.value = 660; volume.gain.value = 0.06;
-        oscilador.connect(volume); volume.connect(audio.destination); oscilador.start(); oscilador.stop(audio.currentTime + 0.12);
-        window.setTimeout(() => void audio.close(), 250);
-      }
-      setSomCozinhaAtivo(true); flash("Alerta sonoro ativado para novos pedidos.");
+      tocarAlertaSonoroCozinha();
+      setSomCozinhaAtivo(true);
+      flash("Alerta sonoro ativado para novos pedidos.");
     } catch { flash("Não foi possível ativar o som neste navegador.", true); }
+  }
+  function testarSomCozinha() {
+    try {
+      tocarAlertaSonoroCozinha();
+      flash("Teste de som reproduzido.");
+    } catch { flash("Não foi possível reproduzir o som neste navegador.", true); }
   }
   async function mudarStatusPedido(pedido: any, status: "novo" | "em_preparo" | "pronto" | "entregue") {
     try {
@@ -950,6 +957,7 @@ function PainelConteudo({ password }: { password: string }) {
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
               <button type="button" style={btnGhost} onClick={() => void atualizarCozinha()} disabled={carregandoCozinha}>↻ Atualizar</button>
               <button type="button" style={somCozinhaAtivo ? { ...btn, padding: "8px 12px" } : { ...btnGhost, padding: "8px 12px" }} onClick={() => somCozinhaAtivo ? setSomCozinhaAtivo(false) : ativarSomCozinha()}>{somCozinhaAtivo ? "🔔 Som ativado" : "🔕 Ativar alerta sonoro"}</button>
+              <button type="button" style={btnGhost} onClick={testarSomCozinha}>🔊 Testar som</button>
               <button type="button" style={btn} onClick={() => setTelaCozinha((v) => !v)}>{telaCozinha ? "Voltar ao painel" : "Tela cheia"}</button>
               <span style={{ ...dica, margin: 0 }}>O som avisa quando um pedido novo entrar.</span>
             </div>
