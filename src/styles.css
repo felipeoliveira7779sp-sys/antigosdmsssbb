@@ -567,7 +567,7 @@
 /* Modal de produto e gaveta do pedido */
 .bella .st-overlay {
   position: fixed;
-  z-index: 40;
+  z-index: 85;
   inset: 0;
   background: var(--bs-overlay);
   opacity: 0;
@@ -578,13 +578,13 @@
 .bella .st-overlay.active { opacity: 1; pointer-events: auto; }
 .bella .bottom-sheet {
   position: fixed;
-  z-index: 50;
+  z-index: 90;
   bottom: 0;
   left: 50%;
   width: 100%;
   max-width: 680px;
   max-height: 92vh;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
   overflow-y: auto;
   transform: translate(-50%, 102%);
   border: 1px solid var(--bs-line);
