@@ -19,6 +19,7 @@ import {
   fetchOrdersReport,
   cancelOrderFromReport,
   updateOrderStatus,
+  archiveUnconfirmedOrders,
   loginAdmin,
   saveCategory,
   saveProduct,
@@ -317,15 +318,23 @@ function PainelConteudo({ password }: { password: string }) {
   const idsPedidosCozinhaRef = useRef<Set<string> | null>(null);
   const { data: pedidosCozinhaData, isLoading: carregandoCozinha, refetch: atualizarCozinha } = useQuery({
     queryKey: ["kitchen-orders", password, hojeISO()],
-    queryFn: () => doFetchOrdersReport({ data: { password, startDate: hojeISO(), endDate: hojeISO(), dateField: "agendada" } }),
+    queryFn: async () => {
+      const hoje = hojeISO();
+      await doArchiveUnconfirmedOrders({ data: { password, today: hoje } });
+      return doFetchOrdersReport({ data: { password, startDate: "2000-01-01", endDate: deslocarDiaISO(hoje, 90), dateField: "agendada" } });
+    },
     enabled: Boolean(password),
     refetchInterval: 10000,
     refetchIntervalInBackground: true,
   });
   const doUpdateOrderStatus = useServerFn(updateOrderStatus);
-  const pedidosCozinha = (pedidosCozinhaData?.orders ?? []).filter((p: any) => {
+  const doArchiveUnconfirmedOrders = useServerFn(archiveUnconfirmedOrders);
+  const [abaCozinha, setAbaCozinha] = useState<"hoje" | "futuras">("hoje");
+  const todosPedidosCozinha = pedidosCozinhaData?.orders ?? [];
+  const pedidosArquivoSemBaixa = todosPedidosCozinha.filter((p: any) => String(p.status ?? "").toLowerCase() === "sem_baixa");
+  const pedidosCozinha = todosPedidosCozinha.filter((p: any) => {
     const status = String(p.status ?? "novo").toLowerCase();
-    return status !== "cancelado" && status !== "entregue";
+    return status !== "cancelado" && status !== "entregue" && status !== "sem_baixa";
   });
   const agoraCozinha = (() => {
     const partes = new Intl.DateTimeFormat("en-CA", {
@@ -335,20 +344,35 @@ function PainelConteudo({ password }: { password: string }) {
     const valor = (tipo: string) => partes.find((parte) => parte.type === tipo)?.value ?? "";
     return { data: `${valor("year")}-${valor("month")}-${valor("day")}`, hora: `${valor("hour")}:${valor("minute")}` };
   })();
+  const pedidosHojeCozinha = pedidosCozinha.filter((p: any) => p.scheduled_date === agoraCozinha.data);
+  const pedidosFuturosCozinha = pedidosCozinha.filter((p: any) => String(p.scheduled_date ?? "") > agoraCozinha.data);
+  const pedidosAbaCozinha = abaCozinha === "hoje" ? pedidosHojeCozinha : pedidosFuturosCozinha;
+  function minutosAtrasoAgendado(p: any) {
+    if (p.order_mode !== "agendado" || p.scheduled_date !== agoraCozinha.data || !p.scheduled_time) return 0;
+    const [h, m] = String(p.scheduled_time).slice(0, 5).split(":").map(Number);
+    const [ah, am] = agoraCozinha.hora.split(":").map(Number);
+    return Math.max(0, (ah * 60 + am) - (h * 60 + m));
+  }
+  const pedidosAnterioresHoje = pedidosHojeCozinha.filter((p: any) => minutosAtrasoAgendado(p) >= 120);
+  const pedidosFilaAba = pedidosAbaCozinha.filter((p: any) => abaCozinha !== "hoje" || minutosAtrasoAgendado(p) < 120);
+  function resumoProducaoCozinha(pedidos: any[]) {
+    const mapa = new Map<string, number>();
+    pedidos.forEach((pedido) => (Array.isArray(pedido.items) ? pedido.items : []).forEach((item: any) => {
+      const nome = [item.name, item.sizeLabel].filter(Boolean).join(" — ");
+      mapa.set(nome, (mapa.get(nome) ?? 0) + Number(item.qty ?? 0));
+    }));
+    return [...mapa.entries()].sort((a, b) => b[1] - a[1]);
+  }
+  const resumoAbaCozinha = resumoProducaoCozinha(pedidosAbaCozinha);
   function prioridadeCozinha(p: any) {
     const imediato = p.order_mode !== "agendado";
     const horario = String(p.scheduled_time || "").slice(0, 5);
     const criado = p.created_at ? new Date(p.created_at).getTime() : 0;
     const minutosAberto = criado ? Math.max(0, Math.floor((Date.now() - criado) / 60000)) : 0;
     if (imediato) return { nivel: 0, texto: minutosAberto >= 15 ? "Aguardando há mais de 15 min" : "Preparar agora", urgente: minutosAberto >= 15, minutosAberto };
+    const atraso = minutosAtrasoAgendado(p);
+    if (atraso > 0) return { nivel: atraso >= 15 ? 0 : 1, texto: atraso >= 120 ? "Horário passou há mais de 2 horas" : atraso >= 15 ? `Atrasado há ${atraso} min` : "Horário chegou", urgente: atraso >= 15, minutosAberto };
     if (!horario) return { nivel: 2, texto: "Agendado", urgente: false, minutosAberto };
-    const passou = horario < agoraCozinha.hora;
-    if (passou) {
-      const [h, m] = horario.split(":").map(Number);
-      const [ah, am] = agoraCozinha.hora.split(":").map(Number);
-      const atraso = (ah * 60 + am) - (h * 60 + m);
-      return { nivel: atraso >= 15 ? 0 : 1, texto: atraso >= 15 ? `Atrasado há ${atraso} min` : "Horário chegou", urgente: atraso >= 15, minutosAberto };
-    }
     const [h, m] = horario.split(":").map(Number);
     const [ah, am] = agoraCozinha.hora.split(":").map(Number);
     const falta = (h * 60 + m) - (ah * 60 + am);
@@ -356,7 +380,7 @@ function PainelConteudo({ password }: { password: string }) {
   }
   useEffect(() => {
     if (!pedidosCozinhaData) return;
-    const atuais = new Set(pedidosCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").map((p: any) => String(p.id)));
+    const atuais = new Set(pedidosHojeCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").map((p: any) => String(p.id)));
     if (idsPedidosCozinhaRef.current === null) { idsPedidosCozinhaRef.current = atuais; return; }
     const chegaram = [...atuais].filter((id) => !idsPedidosCozinhaRef.current?.has(id));
     idsPedidosCozinhaRef.current = atuais;
@@ -399,10 +423,20 @@ function PainelConteudo({ password }: { password: string }) {
       flash(status === "em_preparo" ? "Pedido enviado para preparo." : status === "pronto" ? "Pedido marcado como pronto." : status === "entregue" ? "Pedido concluído e retirado da fila da cozinha." : "Pedido voltou para novos.");
     } catch (e) { flash(explicarErro(e), true); }
   }
+  async function concluirGrupoCozinha(pedidos: any[], descricao: string) {
+    if (!pedidos.length) return;
+    if (!confirm(`Dar baixa em ${pedidos.length} pedido(s) de ${descricao} como concluídos? Essa ação retira os pedidos da fila.`)) return;
+    const resultados = await Promise.allSettled(pedidos.map((p) =>
+      doUpdateOrderStatus({ data: { password, orderId: String(p.id), status: "entregue" } })
+    ));
+    const concluidos = resultados.filter((r) => r.status === "fulfilled").length;
+    await Promise.all([atualizarCozinha(), atualizarRelatorio()]);
+    flash(`${concluidos} de ${pedidos.length} pedido(s) receberam baixa.`, concluidos !== pedidos.length);
+  }
   const colunasCozinha = [
-    { status: "novo" as const, titulo: "Novos pedidos", cor: "#d97706", pedidos: pedidosCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").sort((a: any, b: any) => prioridadeCozinha(a).nivel - prioridadeCozinha(b).nivel || String(a.scheduled_time || "").localeCompare(String(b.scheduled_time || "")) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
-    { status: "em_preparo" as const, titulo: "Em preparo", cor: "#2563eb", pedidos: pedidosCozinha.filter((p: any) => String(p.status).toLowerCase() === "em_preparo").sort((a: any,b: any) => String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
-    { status: "pronto" as const, titulo: "Prontos para sair", cor: "#16a34a", pedidos: pedidosCozinha.filter((p: any) => String(p.status).toLowerCase() === "pronto").sort((a: any,b: any) => String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
+    { status: "novo" as const, titulo: "Novos pedidos", cor: "#d97706", pedidos: pedidosFilaAba.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").sort((a: any, b: any) => prioridadeCozinha(a).nivel - prioridadeCozinha(b).nivel || String(a.scheduled_time || "").localeCompare(String(b.scheduled_time || "")) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
+    { status: "em_preparo" as const, titulo: "Em preparo", cor: "#2563eb", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "em_preparo").sort((a: any,b: any) => String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
+    { status: "pronto" as const, titulo: "Prontos para sair", cor: "#16a34a", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "pronto").sort((a: any,b: any) => String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
   ];
 
   const todosPedidosRelatorio = relatorio?.orders ?? [];
@@ -916,6 +950,16 @@ function PainelConteudo({ password }: { password: string }) {
               <button type="button" style={btn} onClick={() => setTelaCozinha((v) => !v)}>{telaCozinha ? "Voltar ao painel" : "Tela cheia"}</button>
               <span style={{ ...dica, margin: 0 }}>O som avisa quando um pedido novo entrar.</span>
             </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+              <button type="button" style={abaCozinha === "hoje" ? btn : btnGhost} onClick={() => setAbaCozinha("hoje")}>Hoje ({pedidosHojeCozinha.length})</button>
+              <button type="button" style={abaCozinha === "futuras" ? btn : btnGhost} onClick={() => setAbaCozinha("futuras")}>Amanhã / Encomendas ({pedidosFuturosCozinha.length})</button>
+            </div>
+            <section style={{ background: "var(--bs-surface-soft)", border: "1px solid var(--bs-line)", borderRadius: 12, padding: 12, marginBottom: 12 }}>
+              <b style={{ fontSize: "0.85rem" }}>📦 Resumo rápido de produção — {abaCozinha === "hoje" ? "Hoje" : "Encomendas futuras"}</b>
+              {resumoAbaCozinha.length ? <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 8 }}>
+                {resumoAbaCozinha.map(([nome, qtd]) => <span key={nome} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 8, padding: "6px 9px", fontSize: "0.76rem" }}><b>{qtd}x</b> {nome}</span>)}
+              </div> : <p style={{ ...dica, margin: "7px 0 0" }}>Nenhum item programado nesta data.</p>}
+            </section>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 285px), 1fr))", gap: 12, alignItems: "start", paddingBottom: 8 }}>
               {colunasCozinha.map((coluna) => (
                 <details key={coluna.status} open={colunasCozinhaAbertas[coluna.status]} onToggle={(e) => { const aberto = e.currentTarget.open; setColunasCozinhaAbertas((atual) => ({ ...atual, [coluna.status]: aberto })); }} style={{ minWidth: 0, background: "var(--bs-surface-soft)", border: "1px solid var(--bs-line)", borderRadius: 12, padding: 9 }}>
@@ -970,6 +1014,24 @@ function PainelConteudo({ password }: { password: string }) {
                 </details>
               ))}
             </div>
+            {abaCozinha === "hoje" && pedidosAnterioresHoje.length ? <details style={{ marginTop: 10, border: "1px solid var(--bs-line)", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
+              <summary style={{ cursor: "pointer", fontWeight: 800, color: "var(--bs-muted)" }}>Pedidos anteriores do dia ({pedidosAnterioresHoje.length}) — passaram de 2 horas</summary>
+              <p style={{ ...dica, marginTop: 8 }}>Estes pedidos saíram da fila principal para evitar atrasos esquecidos. Confira o destino antes de dar baixa.</p>
+              <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}><button type="button" style={btn} onClick={() => void concluirGrupoCozinha(pedidosAnterioresHoje, "pedidos anteriores do dia")}>✓ Concluir todos ({pedidosAnterioresHoje.length})</button></div>
+              <div style={{ display: "grid", gap: 8 }}>{pedidosAnterioresHoje.map((p: any) => <div key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10, display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                <span><b>#{String(p.id).slice(0,8).toUpperCase()} — {p.customer_name}</b><small style={{ display: "block", color: "var(--bs-muted)" }}>{p.scheduled_time} • {resumoItensPedido(p.items)}</small><small style={{ display: "block", color: "#b45309" }}>Sem baixa — confira o destino</small></span>
+                <button type="button" style={btnGhost} onClick={() => void mudarStatusPedido(p, "entregue")}>Dar baixa</button>
+              </div>)}</div>
+            </details> : null}
+            {abaCozinha === "hoje" && pedidosArquivoSemBaixa.length ? <details style={{ marginTop: 10, border: "1px solid #d97706", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
+              <summary style={{ cursor: "pointer", fontWeight: 800, color: "#b45309" }}>Arquivo — sem baixa / destino não confirmado ({pedidosArquivoSemBaixa.length})</summary>
+              <p style={{ ...dica, marginTop: 8 }}>Pedidos de dias anteriores que não tiveram baixa. Eles não entram na produção de hoje e não são considerados entregues.</p>
+              <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}><button type="button" style={btn} onClick={() => void concluirGrupoCozinha(pedidosArquivoSemBaixa, "pedidos arquivados sem baixa")}>Concluir selecionados ({pedidosArquivoSemBaixa.length})</button></div>
+              <div style={{ display: "grid", gap: 8 }}>{pedidosArquivoSemBaixa.slice(0,100).map((p: any) => <div key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10, display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                <span><b>#{String(p.id).slice(0,8).toUpperCase()} — {p.customer_name}</b><small style={{ display: "block", color: "var(--bs-muted)" }}>{p.scheduled_date ? new Date(`${p.scheduled_date}T12:00:00`).toLocaleDateString("pt-BR") : "Data não informada"} • {resumoItensPedido(p.items)}</small><small style={{ display: "block", color: "#b45309" }}>Sem baixa — destino não confirmado</small></span>
+                <button type="button" style={btnGhost} onClick={() => void mudarStatusPedido(p, "entregue")}>Dar baixa</button>
+              </div>)}</div>
+            </details> : null}
             {carregandoCozinha ? <p style={{ ...dica, marginTop: 8 }}>Carregando pedidos...</p> : null}
           </div> : null}
         </section>
