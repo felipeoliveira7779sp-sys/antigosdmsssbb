@@ -83,6 +83,39 @@ create policy "Leitura pública das categorias" on menu_categories for select us
 drop policy if exists "Leitura pública dos produtos" on menu_products;
 create policy "Leitura pública dos produtos" on menu_products for select using (true);
 
+-- ================= Controle compartilhado da cozinha =================
+-- Um único marco inicial no banco para todos os computadores e celulares.
+create table if not exists kitchen_control_settings (
+  id text primary key check (id = 'main'),
+  started_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table kitchen_control_settings enable row level security;
+grant all on kitchen_control_settings to service_role;
+
+-- Inicializa o marco uma única vez e preserva sempre a data mais antiga enviada
+-- pelos navegadores que ainda possuem o marco legado em localStorage.
+create or replace function public.get_or_init_kitchen_control_start(p_candidate_start timestamptz default null)
+returns timestamptz
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  v_started_at timestamptz;
+begin
+  insert into public.kitchen_control_settings (id, started_at, updated_at)
+  values ('main', coalesce(p_candidate_start, now()), now())
+  on conflict (id) do update
+    set started_at = least(public.kitchen_control_settings.started_at, excluded.started_at),
+        updated_at = now()
+  returning started_at into v_started_at;
+  return v_started_at;
+end;
+$;
+revoke all on function public.get_or_init_kitchen_control_start(timestamptz) from public, anon, authenticated;
+grant execute on function public.get_or_init_kitchen_control_start(timestamptz) to service_role;
+
 -- ================= Melhorias =================
 -- 1) Controle de abertura: auto (horário), open (forçar aberta), closed (forçar fechada)
 alter table store_settings add column if not exists open_status text not null default 'auto';
