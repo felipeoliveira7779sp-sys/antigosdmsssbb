@@ -314,6 +314,7 @@ function PainelConteudo({ password }: { password: string }) {
   });
 
   const [telaCozinha, setTelaCozinha] = useState(false);
+  const [telaBellaInteligencia, setTelaBellaInteligencia] = useState(false);
   const [cozinhaAberta, setCozinhaAberta] = useState(true);
   const [colunasCozinhaAbertas, setColunasCozinhaAbertas] = useState<Record<string, boolean>>({ novo: true, em_preparo: true, pronto: true });
   const [somCozinhaAtivo, setSomCozinhaAtivo] = useState(false);
@@ -512,6 +513,33 @@ function PainelConteudo({ password }: { password: string }) {
     { status: "em_preparo" as const, titulo: "Em preparo", cor: "#2563eb", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "em_preparo").sort((a: any,b: any) => (abaCozinha === "proximos" ? ordenarPorDataAgendada(a, b) : 0) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
     { status: "pronto" as const, titulo: "Prontos para sair", cor: "#16a34a", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "pronto").sort((a: any,b: any) => (abaCozinha === "proximos" ? ordenarPorDataAgendada(a, b) : 0) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
   ];
+
+  const resumoBellaInteligencia = (() => {
+    const mapa = new Map<string, { nome: string; total: number; novos: number; preparando: number; prontos: number }>();
+    pedidosAbaCozinha.forEach((pedido: any) => {
+      const status = String(pedido.status ?? "novo").toLowerCase();
+      (Array.isArray(pedido.items) ? pedido.items : []).forEach((item: any) => {
+        const nome = [item.name || "Produto", item.sizeLabel].filter(Boolean).join(" — ");
+        const atual = mapa.get(nome) ?? { nome, total: 0, novos: 0, preparando: 0, prontos: 0 };
+        const quantidade = Math.max(0, Number(item.qty) || 0);
+        atual.total += quantidade;
+        if (status === "em_preparo") atual.preparando += quantidade;
+        else if (status === "pronto") atual.prontos += quantidade;
+        else atual.novos += quantidade;
+        mapa.set(nome, atual);
+      });
+    });
+    return [...mapa.values()].sort((a, b) => b.total - a.total);
+  })();
+  const pedidosPrioritariosBella = [...pedidosAbaCozinha]
+    .filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo")
+    .sort((a: any, b: any) => prioridadeCozinha(a).nivel - prioridadeCozinha(b).nivel ||
+      prioridadeCozinha(b).minutosAberto - prioridadeCozinha(a).minutosAberto)
+    .slice(0, 4);
+  const totalPedidosBella = pedidosAbaCozinha.length;
+  const pedidosIniciadosBella = pedidosAbaCozinha.filter((p: any) => ["em_preparo", "pronto"].includes(String(p.status ?? "").toLowerCase())).length;
+  const pedidosProntosBella = pedidosAbaCozinha.filter((p: any) => String(p.status ?? "").toLowerCase() === "pronto").length;
+  const progressoPedidosBella = totalPedidosBella ? Math.round((pedidosIniciadosBella / totalPedidosBella) * 100) : 0;
 
   const todosPedidosRelatorio = relatorio?.orders ?? [];
   const pedidosCancelados = todosPedidosRelatorio.filter((p: any) => String(p.status ?? "").toLowerCase() === "cancelado");
@@ -935,6 +963,102 @@ function PainelConteudo({ password }: { password: string }) {
             {msg.texto}
           </div>
         ) : null}
+
+        {telaBellaInteligencia ? (
+          <div role="dialog" aria-modal="true" aria-label="Bella Inteligência" style={{ position: "fixed", inset: 0, zIndex: 10000, overflowY: "auto", background: "#f5f7fb", color: "#182235", padding: "clamp(14px, 3vw, 30px)" }}>
+            <div style={{ maxWidth: 1240, margin: "0 auto" }}>
+              <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 24 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 13 }}>
+                  <div style={{ width: 48, height: 48, borderRadius: 15, display: "grid", placeItems: "center", background: "linear-gradient(135deg,#f97316,#ea580c)", color: "white", fontSize: 23, boxShadow: "0 8px 22px #f9731638" }}>✦</div>
+                  <div>
+                    <div style={{ fontSize: 11, letterSpacing: 2, fontWeight: 900, color: "#ea580c" }}>BELLA • CENTRAL INTELIGENTE</div>
+                    <h1 style={{ fontSize: "clamp(1.45rem, 4vw, 2rem)", lineHeight: 1.1, margin: "4px 0", fontWeight: 900, color: "#172033" }}>Bella Inteligência</h1>
+                    <p style={{ margin: 0, color: "#64748b", fontSize: 13 }}>Sua operação em um só lugar. Dados atualizados automaticamente.</p>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setTelaBellaInteligencia(false)} style={{ border: "1px solid #dbe2ec", borderRadius: 12, background: "white", color: "#334155", padding: "11px 16px", fontWeight: 800, cursor: "pointer" }}>← Voltar ao painel</button>
+              </header>
+
+              <section style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
+                <div>
+                  <div style={{ color: "#64748b", fontSize: 12, fontWeight: 800, letterSpacing: 1 }}>VISÃO DA PRODUÇÃO</div>
+                  <div style={{ fontSize: 15, fontWeight: 800, marginTop: 4 }}>Escolha o período que deseja acompanhar</div>
+                </div>
+                <div style={{ display: "flex", gap: 6, padding: 5, borderRadius: 13, background: "#e9edf4" }}>
+                  {([["hoje", "Hoje"], ["amanha", "Amanhã"], ["proximos", "Próximos dias"]] as const).map(([valor, titulo]) =>
+                    <button key={valor} type="button" onClick={() => setAbaCozinha(valor)} style={{ border: 0, borderRadius: 9, padding: "9px 13px", background: abaCozinha === valor ? "white" : "transparent", color: abaCozinha === valor ? "#172033" : "#64748b", boxShadow: abaCozinha === valor ? "0 2px 8px #17203312" : "none", fontWeight: 800, fontSize: 12, cursor: "pointer" }}>{titulo}</button>
+                  )}
+                </div>
+              </section>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12, marginBottom: 16 }}>
+                {[
+                  { label: "Pedidos no período", value: totalPedidosBella, note: "Pedidos ativos", icon: "▤", color: "#2563eb", bg: "#eff6ff" },
+                  { label: "Aguardando início", value: pedidosAbaCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").length, note: "Precisam entrar na produção", icon: "◷", color: "#d97706", bg: "#fff7ed" },
+                  { label: "Em produção / prontos", value: pedidosIniciadosBella, note: pedidosProntosBella + " já estão prontos", icon: "✓", color: "#059669", bg: "#ecfdf5" },
+                ].map((kpi) => <article key={kpi.label} style={{ background: "white", border: "1px solid #e5eaf1", borderRadius: 18, padding: 18, boxShadow: "0 5px 18px #17203308" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span style={{ fontSize: 12, color: "#64748b", fontWeight: 800 }}>{kpi.label}</span>
+                    <span style={{ width: 34, height: 34, display: "grid", placeItems: "center", borderRadius: 11, background: kpi.bg, color: kpi.color, fontSize: 18 }}>{kpi.icon}</span>
+                  </div>
+                  <div style={{ fontSize: 34, lineHeight: 1.2, fontWeight: 900, color: "#172033", marginTop: 9 }}>{kpi.value}</div>
+                  <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>{kpi.note}</div>
+                </article>)}
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.4fr) minmax(280px,0.9fr)", gap: 14, alignItems: "start" }}>
+                <section style={{ background: "white", border: "1px solid #e5eaf1", borderRadius: 18, padding: "clamp(15px,2.5vw,22px)", boxShadow: "0 5px 18px #17203308" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", gap: 10 }}>
+                    <div><div style={{ fontSize: 11, letterSpacing: 1, color: "#ea580c", fontWeight: 900 }}>PLANEJAMENTO</div><h2 style={{ fontSize: 18, margin: "5px 0", color: "#172033" }}>Lista inteligente de produção</h2><p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>Quantidades agrupadas a partir dos pedidos reais.</p></div>
+                    <span style={{ borderRadius: 20, padding: "6px 9px", background: "#fff7ed", color: "#c2410c", fontSize: 11, fontWeight: 900 }}>{resumoBellaInteligencia.length} produtos</span>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto auto auto", gap: 8, padding: "13px 0 8px", borderBottom: "1px solid #edf0f5", color: "#94a3b8", fontSize: 10, fontWeight: 900, textTransform: "uppercase" }}>
+                    <span>Produto / tamanho</span><span style={{ textAlign: "right" }}>Total</span><span style={{ textAlign: "right" }}>Novos</span><span style={{ textAlign: "right" }}>Em andamento</span>
+                  </div>
+                  {resumoBellaInteligencia.length ? resumoBellaInteligencia.map((item) => <div key={item.nome} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto auto auto", gap: 8, alignItems: "center", padding: "13px 0", borderBottom: "1px solid #f1f4f8" }}>
+                    <div style={{ minWidth: 0 }}><div style={{ color: "#263449", fontWeight: 800, fontSize: 13 }}>{item.nome}</div><div style={{ height: 5, background: "#eef2f7", borderRadius: 8, marginTop: 7, overflow: "hidden" }}><div style={{ width: (item.total ? Math.round(((item.preparando + item.prontos) / item.total) * 100) : 0) + "%", height: "100%", background: "#10b981", borderRadius: 8 }} /></div></div>
+                    <b style={{ fontSize: 14, color: "#172033", textAlign: "right" }}>{item.total}</b>
+                    <span style={{ fontSize: 13, color: "#d97706", textAlign: "right" }}>{item.novos}</span>
+                    <span style={{ fontSize: 13, color: "#059669", textAlign: "right" }}>{item.preparando + item.prontos}</span>
+                  </div>) : <div style={{ textAlign: "center", padding: 30, color: "#94a3b8", fontSize: 13 }}>Nenhum pedido ativo neste período.</div>}
+                  <p style={{ color: "#94a3b8", fontSize: 10, margin: "12px 0 0" }}>Os números representam pacotes/itens conforme cadastrados no pedido, não unidades individuais de salgadinhos.</p>
+                </section>
+
+                <div style={{ display: "grid", gap: 14 }}>
+                  <section style={{ background: "linear-gradient(145deg,#172033,#26364f)", borderRadius: 18, padding: 20, color: "white", boxShadow: "0 8px 24px #17203320" }}>
+                    <div style={{ color: "#fdba74", fontSize: 11, letterSpacing: 1, fontWeight: 900 }}>RITMO DA OPERAÇÃO</div>
+                    <h2 style={{ fontSize: 18, margin: "7px 0 3px", color: "white" }}>Pedidos iniciados</h2>
+                    <div style={{ display: "flex", alignItems: "baseline", gap: 6, margin: "13px 0 8px" }}><strong style={{ fontSize: 40, lineHeight: 1 }}>{progressoPedidosBella}%</strong><span style={{ color: "#cbd5e1", fontSize: 12 }}>do total ativo</span></div>
+                    <div style={{ height: 9, background: "#ffffff25", borderRadius: 9, overflow: "hidden" }}><div style={{ width: progressoPedidosBella + "%", height: "100%", background: "linear-gradient(90deg,#fb923c,#fbbf24)", borderRadius: 9, transition: "width .3s" }} /></div>
+                    <p style={{ color: "#cbd5e1", fontSize: 11, margin: "10px 0 0" }}>Percentual de pedidos que já saíram da fila de novos. Não representa contagem física de salgados preparados.</p>
+                  </section>
+
+                  <section style={{ background: "white", border: "1px solid #e5eaf1", borderRadius: 18, padding: 18, boxShadow: "0 5px 18px #17203308" }}>
+                    <div style={{ color: "#ea580c", fontSize: 11, letterSpacing: 1, fontWeight: 900 }}>ATENÇÃO DA COZINHA</div>
+                    <h2 style={{ fontSize: 17, margin: "5px 0 12px", color: "#172033" }}>Próximos da prioridade</h2>
+                    {pedidosPrioritariosBella.length ? pedidosPrioritariosBella.map((p: any) => {
+                      const prioridade = prioridadeCozinha(p);
+                      return <div key={p.id} style={{ padding: "10px 0", borderTop: "1px solid #edf0f5" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b style={{ color: "#263449", fontSize: 12 }}>{p.customer_name || "Cliente"} • #{String(p.id).slice(0,6).toUpperCase()}</b><span style={{ color: prioridade.urgente ? "#dc2626" : "#d97706", fontSize: 10, fontWeight: 900 }}>{prioridade.urgente ? "URGENTE" : "NA FILA"}</span></div>
+                        <div style={{ color: "#64748b", fontSize: 11, marginTop: 4 }}>{prioridade.texto} {p.scheduled_time ? "• " + p.scheduled_time : ""}</div>
+                      </div>;
+                    }) : <p style={{ color: "#94a3b8", fontSize: 12, margin: 0 }}>Nenhum pedido novo aguardando início.</p>}
+                    <button type="button" onClick={() => { setTelaBellaInteligencia(false); setCozinhaAberta(true); }} style={{ width: "100%", marginTop: 12, border: 0, borderRadius: 11, background: "#fff1e8", color: "#c2410c", padding: 11, fontWeight: 900, cursor: "pointer" }}>Abrir painel da cozinha →</button>
+                  </section>
+                </div>
+              </div>
+              <p style={{ color: "#94a3b8", fontSize: 11, textAlign: "center", margin: "18px 0 4px" }}>Sincronizado com os pedidos do Bella • atualização automática a cada 10 segundos</p>
+            </div>
+          </div>
+        ) : null}
+
+        <div style={{ marginBottom: 16, borderRadius: 18, padding: "18px 20px", background: "linear-gradient(110deg,#fff7ed,#fff 68%)", border: "1px solid #fed7aa", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ width: 42, height: 42, borderRadius: 13, display: "grid", placeItems: "center", background: "#f97316", color: "white", fontSize: 20 }}>✦</div>
+            <div><div style={{ fontSize: 11, color: "#c2410c", letterSpacing: 1.4, fontWeight: 900 }}>NOVA CENTRAL</div><div style={{ fontSize: 17, fontWeight: 900, color: "#172033" }}>Bella Inteligência</div><div style={{ fontSize: 12, color: "#64748b" }}>Produção, prioridades e visão geral em tempo real.</div></div>
+          </div>
+          <button type="button" onClick={() => setTelaBellaInteligencia(true)} style={{ ...btn, background: "#ea580c", borderColor: "#ea580c", padding: "12px 18px" }}>Abrir Bella Inteligência ↗</button>
+        </div>
 
         {/* ---------- Ajustes rápidos ---------- */}
         {store ? (
