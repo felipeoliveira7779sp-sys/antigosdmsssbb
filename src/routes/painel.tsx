@@ -556,6 +556,40 @@ function PainelConteudo({ password }: { password: string }) {
     const url = `https://wa.me/?text=${encodeURIComponent(mensagem)}`;
     window.open(url, "_blank", "noopener,noreferrer");
   }
+  async function registrarDestinoPedidoAtrasado(pedido: any) {
+    const escolha = window.prompt(
+      `O que aconteceu com o pedido #${String(pedido.id).slice(0, 8).toUpperCase()}?\\n\\n1 — Foi entregue/retirado\\n2 — Foi cancelado\\n3 — Não foi realizado / destino não confirmado\\n\\nDigite 1, 2 ou 3:`
+    );
+    if (escolha === null) return;
+    const opcao = escolha.trim();
+    if (!["1", "2", "3"].includes(opcao)) {
+      flash("Opção inválida. Escolha 1, 2 ou 3.", true);
+      return;
+    }
+    if (opcao === "1" && !confirm("Confirma que este pedido foi realmente entregue ou retirado?")) return;
+    if (opcao === "2" && !confirm("Confirma que este pedido foi cancelado?")) return;
+    try {
+      if (opcao === "2") {
+        await doCancelOrderFromReport({ data: { password, orderId: String(pedido.id) } });
+      } else {
+        await doUpdateOrderStatus({
+          data: {
+            password,
+            orderId: String(pedido.id),
+            status: opcao === "1" ? "entregue" : "sem_baixa",
+          },
+        });
+      }
+      await Promise.all([atualizarCozinha(), atualizarRelatorio()]);
+      flash(opcao === "1"
+        ? "Pedido registrado como entregue/retirado."
+        : opcao === "2"
+          ? "Pedido registrado como cancelado."
+          : "Pedido arquivado sem baixa: destino não confirmado.");
+    } catch (e) {
+      flash(explicarErro(e), true);
+    }
+  }
   async function cancelarPedidoCozinha(pedido: any) {
     const identificacao = String(pedido.id).slice(0, 8).toUpperCase();
     if (!confirm(`Cancelar o pedido #${identificacao} de ${pedido.customer_name || "cliente"}? Ele será retirado da cozinha, mas continuará salvo no histórico do Supabase.`)) return;
@@ -1423,11 +1457,10 @@ function PainelConteudo({ password }: { password: string }) {
             </div>
             {abaCozinha === "hoje" ? <details style={{ marginTop: 10, border: "1px solid var(--bs-line)", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
               <summary style={{ cursor: "pointer", fontWeight: 800, color: "var(--bs-muted)" }}>Arquivados — passaram de 2 horas ({pedidosAnterioresHoje.length})</summary>
-              <p style={{ ...dica, marginTop: 8 }}>Pedidos que ultrapassaram 2 horas do horário agendado e foram retirados da fila principal. Confira o destino antes de dar baixa.</p>
-              <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}><button type="button" style={btn} onClick={() => void concluirGrupoCozinha(pedidosAnterioresHoje, "pedidos anteriores do dia")}>✓ Concluir todos ({pedidosAnterioresHoje.length})</button></div>
+              <p style={{ ...dica, marginTop: 8 }}>Pedidos que ultrapassaram 2 horas do horário agendado. Registre o que realmente aconteceu com cada pedido; nenhum será marcado como entregue automaticamente.</p>
               <div style={{ display: "grid", gap: 8 }}>{pedidosAnterioresHoje.map((p: any) => <div key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10, display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                 <span><b>#{String(p.id).slice(0,8).toUpperCase()} — {p.customer_name}</b><small style={{ display: "block", color: "var(--bs-muted)" }}>{p.scheduled_time} • {resumoItensPedido(p.items)}</small><small style={{ display: "block", color: "#b45309" }}>Sem baixa — confira o destino</small></span>
-                <button type="button" style={btnGhost} onClick={() => void mudarStatusPedido(p, "entregue")}>Dar baixa</button>
+                <button type="button" style={btnGhost} onClick={() => void registrarDestinoPedidoAtrasado(p)}>Registrar o que aconteceu</button>
               </div>)}</div>
             </details> : null}
             
