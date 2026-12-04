@@ -514,6 +514,61 @@ function PainelConteudo({ password }: { password: string }) {
     { status: "pronto" as const, titulo: "Prontos para sair", cor: "#16a34a", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "pronto").sort((a: any,b: any) => (abaCozinha === "proximos" ? ordenarPorDataAgendada(a, b) : 0) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
   ];
 
+  const resumoUnidadesBella = (() => {
+    const porSabor = new Map<string, number>();
+    let unidadesIdentificadas = 0;
+    let unidadesSemSaborDefinido = 0;
+    let unidadesEmSortidos = 0;
+    let pacotesSemTamanhoIdentificado = 0;
+    let pacotesAnalisados = 0;
+
+    function inferirUnidades(item: any): number {
+      const informado = Number(item.unitsPerPackage);
+      if (Number.isFinite(informado) && informado > 0) return Math.floor(informado);
+      const texto = [item.sizeLabel, item.name].filter(Boolean).join(" ").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+      if (/meio\\s*cento|1\\s*\\/\\s*2\\s*cento|50\\s*(unidades?|un|salgados?)|\\b50\\b/.test(texto)) return 50;
+      if (/\\bcento\\b|100\\s*(unidades?|un|salgados?)|\\b100\\b/.test(texto)) return 100;
+      return 0;
+    }
+
+    pedidosAbaCozinha.forEach((pedido: any) => {
+      (Array.isArray(pedido.items) ? pedido.items : []).forEach((item: any) => {
+        const quantidade = Math.max(0, Number(item.qty) || 0);
+        const unidadesPorPacote = inferirUnidades(item);
+        pacotesAnalisados += quantidade;
+        if (!unidadesPorPacote) {
+          pacotesSemTamanhoIdentificado += quantidade;
+          return;
+        }
+        const unidades = unidadesPorPacote * quantidade;
+        unidadesIdentificadas += unidades;
+        const saborUnico = String(item.singleFlavor || "").trim();
+        const saboresSelecionados = [
+          ...(Array.isArray(item.flavors) ? item.flavors : typeof item.flavors === "string" ? [item.flavors] : []),
+        ].map((s: any) => String(s).trim()).filter(Boolean);
+        if (saborUnico) {
+          porSabor.set(saborUnico, (porSabor.get(saborUnico) ?? 0) + unidades);
+        } else if (saboresSelecionados.length === 1 && saboresSelecionados[0].toLowerCase() !== "sortidos") {
+          porSabor.set(saboresSelecionados[0], (porSabor.get(saboresSelecionados[0]) ?? 0) + unidades);
+        } else if (saboresSelecionados.some((s) => s.toLowerCase() === "sortidos")) {
+          unidadesEmSortidos += unidades;
+        } else if (saboresSelecionados.length > 1) {
+          unidadesEmSortidos += unidades;
+        } else {
+          unidadesSemSaborDefinido += unidades;
+        }
+      });
+    });
+    return {
+      porSabor: [...porSabor.entries()].sort((a, b) => b[1] - a[1]),
+      unidadesIdentificadas,
+      unidadesSemSaborDefinido,
+      unidadesEmSortidos,
+      pacotesSemTamanhoIdentificado,
+      pacotesAnalisados,
+    };
+  })();
+
   const resumoBellaInteligencia = (() => {
     const mapa = new Map<string, { nome: string; total: number; novos: number; preparando: number; prontos: number }>();
     pedidosAbaCozinha.forEach((pedido: any) => {
@@ -543,6 +598,7 @@ function PainelConteudo({ password }: { password: string }) {
   function montarResumoProducaoBella() {
     const periodo = abaCozinha === "hoje" ? "HOJE" : abaCozinha === "amanha" ? "AMANHÃ" : "PRÓXIMOS DIAS";
     const linhas = resumoBellaInteligencia.map((item) => `• ${item.nome}: ${item.total} pacote(s)/item(ns)`);
+    const linhasSabores = resumoUnidadesBella.porSabor.map(([sabor, unidades]) => `• ${sabor}: ${unidades} unidade(s)`);
     const totalItens = resumoBellaInteligencia.reduce((soma, item) => soma + item.total, 0);
     const pedidosPorStatus = {
       novos: pedidosAbaCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").length,
@@ -559,7 +615,14 @@ function PainelConteudo({ password }: { password: string }) {
       "*PRODUÇÃO POR PRODUTO*",
       ...(linhas.length ? linhas : ["Nenhum item nos pedidos ativos deste período."]),
       "",
-      "_Observação: os totais representam as quantidades/pacotes salvos nos pedidos. Não são unidades individuais de salgadinhos._",
+      `*UNIDADES IDENTIFICADAS:* ${resumoUnidadesBella.unidadesIdentificadas}`,
+      "*CONTAGEM POR SABOR (somente quando o sabor é individual e identificável)*",
+      ...(linhasSabores.length ? linhasSabores : ["Nenhum sabor individual identificado neste período."]),
+      `• Sortidos/múltiplos sabores sem divisão individual: ${resumoUnidadesBella.unidadesEmSortidos} unidade(s)`,
+      `• Sem sabor informado: ${resumoUnidadesBella.unidadesSemSaborDefinido} unidade(s)`,
+      `• Pacotes sem tamanho identificável: ${resumoUnidadesBella.pacotesSemTamanhoIdentificado}`,
+      "",
+      "_Pedidos antigos sem quantidade de unidades salva são estimados apenas quando o tamanho aparece claramente como 50 ou 100. Não há divisão fictícia de sortidos entre sabores._",
     ].join("\\n");
   }
 
@@ -1056,7 +1119,21 @@ function PainelConteudo({ password }: { password: string }) {
                     <span style={{ fontSize: 13, color: "#d97706", textAlign: "right" }}>{item.novos}</span>
                     <span style={{ fontSize: 13, color: "#059669", textAlign: "right" }}>{item.preparando + item.prontos}</span>
                   </div>) : <div style={{ textAlign: "center", padding: 30, color: "#94a3b8", fontSize: 13 }}>Nenhum pedido ativo neste período.</div>}
-                  <p style={{ color: "#94a3b8", fontSize: 10, margin: "12px 0 0" }}>Os números representam pacotes/itens conforme cadastrados no pedido, não unidades individuais de salgadinhos.</p>
+                  <div style={{ marginTop: 16, padding: 14, borderRadius: 13, background: "#f8fafc", border: "1px solid #e8edf4" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                      <div><div style={{ color: "#64748b", fontSize: 10, fontWeight: 900, letterSpacing: 1 }}>UNIDADES DE SALGADINHOS IDENTIFICADAS</div><div style={{ color: "#172033", fontSize: 27, fontWeight: 900, marginTop: 3 }}>{resumoUnidadesBella.unidadesIdentificadas.toLocaleString("pt-BR")} <span style={{ fontSize: 12, color: "#64748b" }}>unidades</span></div></div>
+                      <span style={{ fontSize: 11, color: "#64748b" }}>{resumoUnidadesBella.pacotesSemTamanhoIdentificado} pacote(s) sem tamanho identificado</span>
+                    </div>
+                    <div style={{ marginTop: 13, fontSize: 12, fontWeight: 900, color: "#334155" }}>Contagem por sabor identificável</div>
+                    {resumoUnidadesBella.porSabor.length ? <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(145px,1fr))", gap: 7, marginTop: 8 }}>
+                      {resumoUnidadesBella.porSabor.map(([sabor, unidades]) => <div key={sabor} style={{ background: "white", border: "1px solid #e5eaf1", borderRadius: 9, padding: "9px 10px", display: "flex", justifyContent: "space-between", gap: 8 }}><span style={{ color: "#475569", fontSize: 11 }}>{sabor}</span><b style={{ color: "#172033", fontSize: 12 }}>{unidades.toLocaleString("pt-BR")}</b></div>)}
+                    </div> : <p style={{ color: "#94a3b8", fontSize: 11, margin: "7px 0 0" }}>Nenhum sabor individual foi identificado neste período.</p>}
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10, fontSize: 10, color: "#64748b" }}>
+                      <span>Sortidos/múltiplos sabores sem divisão: <b>{resumoUnidadesBella.unidadesEmSortidos}</b></span>
+                      <span>•</span><span>Sem sabor informado: <b>{resumoUnidadesBella.unidadesSemSaborDefinido}</b></span>
+                    </div>
+                    <p style={{ color: "#94a3b8", fontSize: 10, margin: "10px 0 0" }}>A divisão por sabor só é exibida quando o pedido informa um sabor único. Sortidos não são distribuídos igualmente por estimativa.</p>
+                  </div>
                 </section>
 
                 <div style={{ display: "grid", gap: 14 }}>
