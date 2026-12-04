@@ -81,7 +81,8 @@ function AcompanharPedido() {
   const etapaAtual = etapas[Math.max(0, indice)];
   const horarioAgendado = String(pedido.scheduled_time || "").slice(0, 5);
   const dataAgendada = pedido.scheduled_date ? new Date(`${pedido.scheduled_date}T${horarioAgendado}:00-05:00`) : null;
-  const liberarEm = dataAgendada && Number.isFinite(dataAgendada.getTime()) ? dataAgendada.getTime() - 15 * 60 * 1000 : null;
+  const antecedenciaSaida = retirada ? 0 : 15;
+  const liberarEm = dataAgendada && Number.isFinite(dataAgendada.getTime()) ? dataAgendada.getTime() - antecedenciaSaida * 60 * 1000 : null;
   const aguardandoHorario = status === "pronto" && pedido.order_mode === "agendado" && liberarEm !== null && Date.now() < liberarEm;
   const horaLiberacao = liberarEm !== null ? new Date(liberarEm).toLocaleTimeString("pt-BR", { timeZone: "America/Rio_Branco", hour: "2-digit", minute: "2-digit" }) : "";
   const horarioPedido = pedido.order_mode === "agendado" ? horarioAgendado : "O quanto antes";
@@ -103,8 +104,8 @@ function AcompanharPedido() {
             <><h2 style={{ color: "#9a6700", fontSize: 23, margin: "12px 0 6px" }}>Precisamos confirmar o andamento</h2><p style={{ color: "#786b5b", margin: 0 }}>A Bella ainda não confirmou a conclusão deste pedido. Entre em contato com a loja para verificar.</p></>
           ) : (
             <>
-              <h2 style={{ color: status === "entregue" ? "#15803d" : "#9a5b13", fontSize: 24, margin: "12px 0 6px" }}>{aguardandoHorario ? "Seu pedido está prontinho! 🎉" : etapaAtual?.titulo || "Pedido recebido"}</h2>
-              <p style={{ color: "#786b5b", lineHeight: 1.6, margin: 0 }}>{aguardandoHorario ? "A preparação terminou antes do horário combinado. Seu pedido ficará aguardando o momento certo para sair." : etapaAtual?.descricao}</p>
+              <h2 style={{ color: status === "entregue" ? "#15803d" : "#9a5b13", fontSize: 24, margin: "12px 0 6px" }}>{(status === "pronto" && pedido.order_mode === "agendado") ? "Seu pedido está prontinho! 🎉" : etapaAtual?.titulo || "Pedido recebido"}</h2>
+              <p style={{ color: "#786b5b", lineHeight: 1.6, margin: 0 }}>{aguardandoHorario ? "A preparação terminou antecipadamente. Seu pedido ficará aguardando o horário combinado." : (status === "pronto" && pedido.order_mode === "agendado") ? (retirada ? "Seu pedido está pronto. Você já pode se organizar para retirá-lo no horário combinado." : "Seu pedido está pronto. A equipe está organizando a saída e atualizará esta página quando ele realmente sair.") : etapaAtual?.descricao}</p>
             </>
           )}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 20 }}>
@@ -136,7 +137,7 @@ function AcompanharPedido() {
                   </div>
                   <div style={{ paddingBottom: 17 }}>
                     <div style={{ fontWeight: atual ? 900 : 750, color: concluida ? "#3d3022" : "#9b8c7b", fontSize: 14 }}>{etapa.titulo}</div>
-                    {atual ? <div style={{ color: "#786b5b", fontSize: 12, marginTop: 3 }}>{aguardandoHorario ? "Preparado e aguardando a liberação do horário" : etapa.descricao}</div> : null}
+                    {atual ? <div style={{ color: "#786b5b", fontSize: 12, marginTop: 3 }}>{aguardandoHorario ? "Preparado e aguardando a liberação do horário" : (status === "pronto" && pedido.order_mode === "agendado") ? "Aguardando a confirmação da retirada/saída" : etapa.descricao}</div> : null}
                     {momento && concluida ? <div style={{ color: "#8c7d6a", fontSize: 11, marginTop: 3 }}>{dataHora(momento)}</div> : null}
                   </div>
                 </div>;
