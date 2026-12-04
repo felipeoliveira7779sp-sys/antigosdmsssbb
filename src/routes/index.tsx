@@ -162,7 +162,7 @@ function Cardapio() {
     const revisados = pedidoParaRepetir.flatMap((item, i) => {
       const nome = normalizar(item.name || "");
       let produto = produtos.find((p) => normalizar(p.name) === nome);
-      if (!produto && nome.startsWith("salgadinhos")) produto = produtos.find((p) => normalizar(p.name).includes("salgadinh") && p.active);
+      if (!produto && nome.startsWith("salgadinhos")) produto = produtos.find((p) => normalizar(p.name).includes("salgadinh") && p.active) ?? produtos.find((p) => normalizar(p.name).includes("salgadinh"));
       if (produto && !produto.active) { indisponiveis.push(item.name); return []; }
       let precoAtual: number | null = null;
       if (produto) {
