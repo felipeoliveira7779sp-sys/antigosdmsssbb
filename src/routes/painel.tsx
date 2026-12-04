@@ -339,6 +339,7 @@ function PainelConteudo({ password }: { password: string }) {
   });
   const idsPedidosCozinhaRef = useRef<Set<string> | null>(null);
   const marcoMonitoramentoSomRef = useRef<string | null>(null);
+  const marcoArquivamentoCozinhaRef = useRef<string | null>(null);
   const audioCozinhaRef = useRef<AudioContext | null>(null);
   const doUpdateOrderStatus = useServerFn(updateOrderStatus);
   const doArchiveUnconfirmedOrders = useServerFn(archiveUnconfirmedOrders);
@@ -367,6 +368,13 @@ function PainelConteudo({ password }: { password: string }) {
     amanhaCozinha,
   );
   const pedidosArquivoSemBaixa = pedidosDoNovoControle.filter((p: any) => String(p.status ?? "").toLowerCase() === "sem_baixa");
+  const pedidosParaArquivar = pedidosDoNovoControle.filter((p: any) =>
+    String(p.scheduled_date ?? "") < agoraCozinha.data &&
+    !["entregue", "cancelado", "sem_baixa"].includes(String(p.status ?? "").toLowerCase()),
+  );
+  const pedidosFinalizadosHoje = pedidosDoNovoControle.filter((p: any) =>
+    String(p.status ?? "").toLowerCase() === "entregue" && p.scheduled_date === agoraCozinha.data,
+  ).sort((a: any, b: any) => String(a.scheduled_time || "").localeCompare(String(b.scheduled_time || "")));
   const pedidosCozinha = pedidosDoNovoControle.filter((p: any) => {
     const status = String(p.status ?? "novo").toLowerCase();
     return status !== "cancelado" && status !== "entregue" && status !== "sem_baixa";
@@ -461,6 +469,32 @@ function PainelConteudo({ password }: { password: string }) {
       setErroSomCozinha("O navegador bloqueou o alerta. Toque em “Ativar alerta sonoro” para liberar o áudio novamente.");
     });
   }, [pedidosCozinhaData, somCozinhaAtivo, inicioControleCozinha, erroSincronizacaoCozinha]);
+
+  // Na virada do dia, arquiva somente pedidos antigos pertencentes ao marco
+  // de controle atual. Pedidos concluídos/cancelados nunca são alterados.
+  useEffect(() => {
+    if (!password || !pedidosCozinhaData || !inicioControleCozinha) return;
+    const chave = `${agoraCozinha.data}:${inicioControleCozinha}`;
+    if (marcoArquivamentoCozinhaRef.current === chave) return;
+    const ids = pedidosParaArquivar.map((p: any) => String(p.id));
+    if (!ids.length) {
+      marcoArquivamentoCozinhaRef.current = chave;
+      return;
+    }
+    marcoArquivamentoCozinhaRef.current = chave;
+    void doArchiveUnconfirmedOrders({ data: { password, orderIds: ids } })
+      .then(async (resultado) => {
+        if (resultado.archived > 0) {
+          await Promise.all([atualizarCozinha(), atualizarRelatorio()]);
+          flash(`${resultado.archived} pedido(s) arquivado(s) como “Sem baixa — destino não confirmado”.`);
+        }
+      })
+      .catch((e) => {
+        marcoArquivamentoCozinhaRef.current = null;
+        flash(explicarErro(e), true);
+      });
+  }, [password, pedidosCozinhaData, inicioControleCozinha, agoraCozinha.data, pedidosParaArquivar.length]);
+
   async function ativarSomCozinha() {
     try {
       await tocarAlertaSonoroCozinha();
@@ -1358,6 +1392,24 @@ function PainelConteudo({ password }: { password: string }) {
               <div style={{ display: "grid", gap: 8 }}>{pedidosAnterioresHoje.map((p: any) => <div key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10, display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                 <span><b>#{String(p.id).slice(0,8).toUpperCase()} — {p.customer_name}</b><small style={{ display: "block", color: "var(--bs-muted)" }}>{p.scheduled_time} • {resumoItensPedido(p.items)}</small><small style={{ display: "block", color: "#b45309" }}>Sem baixa — confira o destino</small></span>
                 <button type="button" style={btnGhost} onClick={() => void mudarStatusPedido(p, "entregue")}>Dar baixa</button>
+              </div>)}</div>
+            </details> : null}
+            {abaCozinha === "hoje" && pedidosFinalizadosHoje.length ? <details style={{ marginTop: 10, border: "1px solid #16a34a", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
+              <summary style={{ cursor: "pointer", fontWeight: 800, color: "#15803d" }}>✓ Pedidos finalizados hoje ({pedidosFinalizadosHoje.length})</summary>
+              <p style={{ ...dica, marginTop: 8 }}>Pedidos que receberam baixa. Permanecem registrados no histórico e não voltam para a fila de produção.</p>
+              <div style={{ display: "grid", gap: 8 }}>{pedidosFinalizadosHoje.map((p: any) => <div key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10 }}>
+                <b>#{String(p.id).slice(0,8).toUpperCase()} — {p.customer_name}</b>
+                <small style={{ display: "block", color: "var(--bs-muted)" }}>{p.scheduled_time || "Horário não informado"} • {resumoItensPedido(p.items)}</small>
+                <small style={{ display: "block", color: "#15803d" }}>Finalizado / baixa registrada</small>
+              </div>)}</div>
+            </details> : null}
+            {abaCozinha === "hoje" && pedidosParaArquivar.length ? <details style={{ marginTop: 10, border: "1px solid #d97706", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
+              <summary style={{ cursor: "pointer", fontWeight: 800, color: "#b45309" }}>Pedidos que serão arquivados ({pedidosParaArquivar.length})</summary>
+              <p style={{ ...dica, marginTop: 8 }}>Pedidos de datas anteriores ainda sem baixa. Na virada do dia serão movidos para “Sem baixa — destino não confirmado”, sem marcar como entregues.</p>
+              <div style={{ display: "grid", gap: 8 }}>{pedidosParaArquivar.slice(0,100).map((p: any) => <div key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10 }}>
+                <b>#{String(p.id).slice(0,8).toUpperCase()} — {p.customer_name}</b>
+                <small style={{ display: "block", color: "var(--bs-muted)" }}>{p.scheduled_date ? new Date(`${p.scheduled_date}T12:00:00`).toLocaleDateString("pt-BR") : "Data não informada"} • {resumoItensPedido(p.items)}</small>
+                <small style={{ display: "block", color: "#b45309" }}>Aguardando arquivamento — ainda sem baixa</small>
               </div>)}</div>
             </details> : null}
             {abaCozinha === "hoje" && pedidosArquivoSemBaixa.length ? <details style={{ marginTop: 10, border: "1px solid #d97706", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
