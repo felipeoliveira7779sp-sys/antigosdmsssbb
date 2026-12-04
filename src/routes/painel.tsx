@@ -390,7 +390,7 @@ function PainelConteudo({ password }: { password: string }) {
       : abaCozinha === "amanha"
         ? p.scheduled_date === amanhaCozinha
         : String(p.scheduled_date ?? "") > amanhaCozinha;
-  }).sort((a: any, b: any) => ordenarPorDataAgendada(a, b));
+  }).sort((a: any, b: any) => `${a.scheduled_date || "9999-12-31"}T${a.scheduled_time || "23:59"}`.localeCompare(`${b.scheduled_date || "9999-12-31"}T${b.scheduled_time || "23:59"}`));
   function minutosAtrasoAgendado(p: any) {
     if (p.order_mode !== "agendado" || p.scheduled_date !== agoraCozinha.data || !p.scheduled_time) return 0;
     const [h = 0, m = 0] = String(p.scheduled_time).slice(0, 5).split(":").map(Number);
