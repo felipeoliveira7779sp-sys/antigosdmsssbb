@@ -435,10 +435,11 @@ function PainelConteudo({ password }: { password: string }) {
     await Promise.all([atualizarCozinha(), atualizarRelatorio()]);
     flash(`${concluidos} de ${pedidos.length} pedido(s) receberam baixa.`, concluidos !== pedidos.length);
   }
+  const ordenarPorDataAgendada = (a: any, b: any) => `${a.scheduled_date || "9999-12-31"}T${a.scheduled_time || "23:59"}`.localeCompare(`${b.scheduled_date || "9999-12-31"}T${b.scheduled_time || "23:59"}`);
   const colunasCozinha = [
-    { status: "novo" as const, titulo: "Novos pedidos", cor: "#d97706", pedidos: pedidosFilaAba.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").sort((a: any, b: any) => prioridadeCozinha(a).nivel - prioridadeCozinha(b).nivel || String(a.scheduled_time || "").localeCompare(String(b.scheduled_time || "")) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
-    { status: "em_preparo" as const, titulo: "Em preparo", cor: "#2563eb", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "em_preparo").sort((a: any,b: any) => String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
-    { status: "pronto" as const, titulo: "Prontos para sair", cor: "#16a34a", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "pronto").sort((a: any,b: any) => String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
+    { status: "novo" as const, titulo: "Novos pedidos", cor: "#d97706", pedidos: pedidosFilaAba.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").sort((a: any, b: any) => (abaCozinha === "proximos" ? ordenarPorDataAgendada(a, b) : prioridadeCozinha(a).nivel - prioridadeCozinha(b).nivel || String(a.scheduled_time || "").localeCompare(String(b.scheduled_time || ""))) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
+    { status: "em_preparo" as const, titulo: "Em preparo", cor: "#2563eb", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "em_preparo").sort((a: any,b: any) => (abaCozinha === "proximos" ? ordenarPorDataAgendada(a, b) : 0) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
+    { status: "pronto" as const, titulo: "Prontos para sair", cor: "#16a34a", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "pronto").sort((a: any,b: any) => (abaCozinha === "proximos" ? ordenarPorDataAgendada(a, b) : 0) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
   ];
 
   const todosPedidosRelatorio = relatorio?.orders ?? [];
