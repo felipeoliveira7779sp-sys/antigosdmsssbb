@@ -525,9 +525,9 @@ function PainelConteudo({ password }: { password: string }) {
     function inferirUnidades(item: any): number {
       const informado = Number(item.unitsPerPackage);
       if (Number.isFinite(informado) && informado > 0) return Math.floor(informado);
-      const texto = [item.sizeLabel, item.name].filter(Boolean).join(" ").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
-      if (/meio\\s*cento|1\\s*\\/\\s*2\\s*cento|50\\s*(unidades?|un|salgados?)|\\b50\\b/.test(texto)) return 50;
-      if (/\\bcento\\b|100\\s*(unidades?|un|salgados?)|\\b100\\b/.test(texto)) return 100;
+      const texto = [item.sizeLabel, item.name].filter(Boolean).join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      if (/meio\s*cento|1\s*\/\s*2\s*cento|50\s*(unidades?|un|salgados?)|\b50\b/.test(texto)) return 50;
+      if (/\bcento\b|100\s*(unidades?|un|salgados?)|\b100\b/.test(texto)) return 100;
       return 0;
     }
 
