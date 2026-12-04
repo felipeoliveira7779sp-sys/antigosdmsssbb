@@ -792,7 +792,7 @@ function Cardapio() {
       // Insere o identificador no cabeçalho sem depender de emojis ou formatação especial.
       txt = txt.replace("PEDIDO Nº A DEFINIR", `PEDIDO Nº ${id.slice(0, 8).toUpperCase()}`);
       const trackingUrl = new URL(`/acompanhar/${trackingToken}`, window.location.origin).toString();
-      txt += `\n\n🔎 *Acompanhe seu pedido em tempo real:* ${trackingUrl}`;
+      txt += `\n\n🔎 *Acompanhe seu pedido:* ${trackingUrl}`;
     } catch (e) {
       setEnviando(false);
       alert(e instanceof Error ? e.message : "Não foi possível registrar o pedido.");
