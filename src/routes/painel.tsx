@@ -969,7 +969,7 @@ function PainelConteudo({ password }: { password: string }) {
         <section className="admin-overview" aria-label="Resumo do painel">
           <div className="admin-overview-heading">
             <div><span className="admin-kicker">VISÃO GERAL</span><h2>Bem-vindo à Bella</h2><p>Acompanhe os números e acesse rapidamente as ferramentas.</p></div>
-            <span className="admin-live-indicator"><i /> Painel conectado</span>
+            <span className="admin-live-indicator"><i /> Atualização automática</span>
           </div>
           <div className="admin-stat-grid">
             <article className="admin-stat-card"><span className="admin-stat-icon indigo">▣</span><div><small>Produtos cadastrados</small><strong>{products.length}</strong><em>{products.filter((p) => p.active).length} disponíveis no cardápio</em></div></article>
@@ -986,8 +986,8 @@ function PainelConteudo({ password }: { password: string }) {
             <a className="admin-shortcut" href="#admin-cozinha"><span>♨</span><b>Painel da cozinha</b><small>Organizar e acompanhar pedidos</small><i>↗</i></a>
             <a className="admin-shortcut" href="#admin-relatorios"><span>▥</span><b>Relatórios e vendas</b><small>Consultar resultados e pedidos</small><i>↗</i></a>
             <a className="admin-shortcut" href="#admin-produtos"><span>◇</span><b>Produtos</b><small>Preços, fotos e disponibilidade</small><i>↗</i></a>
-            <a className="admin-shortcut" href="#admin-categorias"><span>▤</span><b>Categorias</b><small>Organizar as seções do cardápio</small><i>↗</i></a>
-            <a className="admin-shortcut" href="#admin-loja"><span>⚙</span><b>Configurações da loja</b><small>Dados, horário e entrega</small><i>↗</i></a>
+            <a className="admin-shortcut" href="#admin-categorias" onClick={() => { const el = document.getElementById("admin-categorias"); if (el instanceof HTMLDetailsElement) el.open = true; }}><span>▤</span><b>Categorias</b><small>Organizar as seções do cardápio</small><i>↗</i></a>
+            <a className="admin-shortcut" href="#admin-loja" onClick={() => { const el = document.getElementById("admin-loja"); if (el instanceof HTMLDetailsElement) el.open = true; }}><span>⚙</span><b>Configurações da loja</b><small>Dados, horário e entrega</small><i>↗</i></a>
           </div>
         </section>
 
