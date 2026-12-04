@@ -320,11 +320,16 @@ function PainelConteudo({ password }: { password: string }) {
   const doUpdateOrderStatus = useServerFn(updateOrderStatus);
   const doArchiveUnconfirmedOrders = useServerFn(archiveUnconfirmedOrders);
   const [abaCozinha, setAbaCozinha] = useState<"hoje" | "amanha" | "proximos">("hoje");
-  const { data: pedidosCozinhaData, isLoading: carregandoCozinha, refetch: atualizarCozinha } = useQuery({
+  const { data: pedidosCozinhaData, isLoading: carregandoCozinha, isError: erroCarregamentoCozinha, error: detalheErroCozinha, refetch: atualizarCozinha } = useQuery({
     queryKey: ["kitchen-orders", password, hojeISO()],
     queryFn: async () => {
       const hoje = hojeISO();
-      await doArchiveUnconfirmedOrders({ data: { password, today: hoje } });
+      // A falha no arquivamento não pode impedir a consulta da fila da cozinha.
+      try {
+        await doArchiveUnconfirmedOrders({ data: { password, today: hoje } });
+      } catch (erro) {
+        console.error("Falha ao arquivar pedidos antigos da cozinha:", erro);
+      }
       return doFetchOrdersReport({ data: { password, startDate: "2000-01-01", endDate: "2099-12-31", dateField: "agendada" } });
     },
     enabled: Boolean(password),
@@ -957,6 +962,11 @@ function PainelConteudo({ password }: { password: string }) {
             <span aria-hidden="true" style={{ color: "var(--bs-brand)", fontSize: "1.5rem", flexShrink: 0 }}>{cozinhaAberta ? "⌃" : "⌄"}</span>
           </button>
           {cozinhaAberta ? <div style={{ padding: telaCozinha ? "0 4px 8px" : "0 16px 16px" }}>
+            {erroCarregamentoCozinha ? <div role="alert" style={{ border: "1px solid #dc2626", background: "#fef2f2", color: "#991b1b", borderRadius: 10, padding: 12, marginBottom: 12, fontSize: "0.85rem" }}>
+              <b>Não foi possível carregar os pedidos da cozinha.</b>
+              <div style={{ marginTop: 4 }}>{detalheErroCozinha instanceof Error ? detalheErroCozinha.message : "Verifique a conexão e a senha do painel e tente atualizar."}</div>
+              <button type="button" style={{ ...btnGhost, marginTop: 8 }} onClick={() => void atualizarCozinha()}>Tentar novamente</button>
+            </div> : null}
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
               <button type="button" style={btnGhost} onClick={() => void atualizarCozinha()} disabled={carregandoCozinha}>↻ Atualizar</button>
               <button type="button" style={somCozinhaAtivo ? { ...btn, padding: "8px 12px" } : { ...btnGhost, padding: "8px 12px" }} onClick={() => somCozinhaAtivo ? setSomCozinhaAtivo(false) : ativarSomCozinha()}>{somCozinhaAtivo ? "🔔 Som ativado" : "🔕 Ativar alerta sonoro"}</button>
