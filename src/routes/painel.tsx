@@ -366,6 +366,7 @@ function PainelConteudo({ password }: { password: string }) {
     todosPedidosCozinha,
     inicioControleCozinha,
     amanhaCozinha,
+    agoraCozinha.data,
   );
   const pedidosArquivoSemBaixa = pedidosDoNovoControle.filter((p: any) => String(p.status ?? "").toLowerCase() === "sem_baixa");
   const pedidosParaArquivar = pedidosDoNovoControle.filter((p: any) =>
