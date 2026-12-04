@@ -542,7 +542,7 @@ function PainelConteudo({ password }: { password: string }) {
         const sabores = Array.isArray(item.flavors) ? item.flavors.join(", ") : String(item.flavors || "");
         return `• ${item.qty}x ${item.name}${item.sizeLabel ? ` — ${item.sizeLabel}` : ""}${sabores ? ` (${sabores})` : ""}${item.obs ? ` | Obs.: ${item.obs}` : ""}`;
       })
-      .join("\\n");
+      .join("\n");
     const mensagem = [
       `🚚 *ENTREGA — BELLA SALGADINHOS*`,
       `*Pedido:* #${identificacao}`,
@@ -550,9 +550,9 @@ function PainelConteudo({ password }: { password: string }) {
       `*Telefone:* ${pedido.customer_phone || "Não informado"}`,
       `*Endereço:* ${endereco || "Não informado"}`,
       pedido.scheduled_date ? `*Agendamento:* ${pedido.scheduled_date.split("-").reverse().join("/")} às ${pedido.scheduled_time || "horário não informado"}` : "",
-      `*Itens:*\\n${itens || "Não informados"}`,
+      `*Itens:*\n${itens || "Não informados"}`,
       localizacao ? `📍 *Localização no Google Maps:* ${localizacao}` : "📍 Localização não informada no pedido.",
-    ].filter(Boolean).join("\\n");
+    ].filter(Boolean).join("\n");
     const url = `https://wa.me/?text=${encodeURIComponent(mensagem)}`;
     window.open(url, "_blank", "noopener,noreferrer");
   }
