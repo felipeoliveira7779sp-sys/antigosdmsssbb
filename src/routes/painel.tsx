@@ -1385,7 +1385,7 @@ function PainelConteudo({ password }: { password: string }) {
                 </details>
               ))}
             </div>
-            {abaCozinha === "hoje" && pedidosAnterioresHoje.length ? <details style={{ marginTop: 10, border: "1px solid var(--bs-line)", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
+            {abaCozinha === "hoje" ? <details style={{ marginTop: 10, border: "1px solid var(--bs-line)", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
               <summary style={{ cursor: "pointer", fontWeight: 800, color: "var(--bs-muted)" }}>Pedidos anteriores do dia ({pedidosAnterioresHoje.length}) — passaram de 2 horas</summary>
               <p style={{ ...dica, marginTop: 8 }}>Estes pedidos saíram da fila principal para evitar atrasos esquecidos. Confira o destino antes de dar baixa.</p>
               <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}><button type="button" style={btn} onClick={() => void concluirGrupoCozinha(pedidosAnterioresHoje, "pedidos anteriores do dia")}>✓ Concluir todos ({pedidosAnterioresHoje.length})</button></div>
@@ -1394,7 +1394,7 @@ function PainelConteudo({ password }: { password: string }) {
                 <button type="button" style={btnGhost} onClick={() => void mudarStatusPedido(p, "entregue")}>Dar baixa</button>
               </div>)}</div>
             </details> : null}
-            {abaCozinha === "hoje" && pedidosFinalizadosHoje.length ? <details style={{ marginTop: 10, border: "1px solid #16a34a", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
+            {abaCozinha === "hoje" ? <details style={{ marginTop: 10, border: "1px solid #16a34a", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
               <summary style={{ cursor: "pointer", fontWeight: 800, color: "#15803d" }}>✓ Pedidos finalizados hoje ({pedidosFinalizadosHoje.length})</summary>
               <p style={{ ...dica, marginTop: 8 }}>Pedidos que receberam baixa. Permanecem registrados no histórico e não voltam para a fila de produção.</p>
               <div style={{ display: "grid", gap: 8 }}>{pedidosFinalizadosHoje.map((p: any) => <div key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10 }}>
@@ -1403,7 +1403,7 @@ function PainelConteudo({ password }: { password: string }) {
                 <small style={{ display: "block", color: "#15803d" }}>Finalizado / baixa registrada</small>
               </div>)}</div>
             </details> : null}
-            {abaCozinha === "hoje" && pedidosParaArquivar.length ? <details style={{ marginTop: 10, border: "1px solid #d97706", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
+            {abaCozinha === "hoje" ? <details style={{ marginTop: 10, border: "1px solid #d97706", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
               <summary style={{ cursor: "pointer", fontWeight: 800, color: "#b45309" }}>Pedidos que serão arquivados ({pedidosParaArquivar.length})</summary>
               <p style={{ ...dica, marginTop: 8 }}>Pedidos de datas anteriores ainda sem baixa. Na virada do dia serão movidos para “Sem baixa — destino não confirmado”, sem marcar como entregues.</p>
               <div style={{ display: "grid", gap: 8 }}>{pedidosParaArquivar.slice(0,100).map((p: any) => <div key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10 }}>
@@ -1412,7 +1412,7 @@ function PainelConteudo({ password }: { password: string }) {
                 <small style={{ display: "block", color: "#b45309" }}>Aguardando arquivamento — ainda sem baixa</small>
               </div>)}</div>
             </details> : null}
-            {abaCozinha === "hoje" && pedidosArquivoSemBaixa.length ? <details style={{ marginTop: 10, border: "1px solid #d97706", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
+            {abaCozinha === "hoje" ? <details style={{ marginTop: 10, border: "1px solid #d97706", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
               <summary style={{ cursor: "pointer", fontWeight: 800, color: "#b45309" }}>Arquivo — sem baixa / destino não confirmado ({pedidosArquivoSemBaixa.length})</summary>
               <p style={{ ...dica, marginTop: 8 }}>Pedidos de dias anteriores que não tiveram baixa. Eles não entram na produção de hoje e não são considerados entregues.</p>
               <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}><button type="button" style={btn} onClick={() => void concluirGrupoCozinha(pedidosArquivoSemBaixa, "pedidos arquivados sem baixa")}>Concluir selecionados ({pedidosArquivoSemBaixa.length})</button></div>
