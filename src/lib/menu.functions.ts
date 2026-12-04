@@ -384,7 +384,7 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
     checkPassword(data.password);
     const db = await admin();
     const agora = new Date().toISOString();
-    const atualizacao: Record<string, string | null> = { status: data.status };
+    const atualizacao: { status: string; ready_at?: string | null; dispatched_at?: string | null; completed_at?: string | null } = { status: data.status };
     if (data.status === "pronto") {
       atualizacao.ready_at = agora;
       atualizacao.dispatched_at = null;
