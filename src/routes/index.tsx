@@ -122,6 +122,7 @@ function Cardapio() {
   const [tel, setTel] = useState("");
   const [ultimoToken, setUltimoToken] = useState("");
   const [perfilCarregado, setPerfilCarregado] = useState(false);
+  const [pedidoParaRepetir, setPedidoParaRepetir] = useState<any[] | null>(null);
 
   useEffect(() => {
     try {
@@ -137,10 +138,7 @@ function Cardapio() {
         const itens = JSON.parse(repetir);
         if (Array.isArray(itens) && itens.length && itens.every((item) =>
           item && typeof item.name === "string" && Number.isInteger(item.qty) && item.qty > 0
-        )) {
-          setCart(itens.slice(0, 100).map((item, i) => ({ ...item, key: Date.now() + i })));
-          setCartOpen(true);
-        }
+        )) setPedidoParaRepetir(itens.slice(0, 100));
         localStorage.removeItem("bella_repetir_pedido");
       }
     } catch {
@@ -156,6 +154,38 @@ function Cardapio() {
       localStorage.setItem("bella_cliente", JSON.stringify({ nome: nome.trim(), telefone: tel.replace(/\\D/g, "") }));
     } catch { /* checkout continua mesmo se o navegador bloquear o armazenamento */ }
   }, [nome, tel, perfilCarregado]);
+  useEffect(() => {
+    if (!pedidoParaRepetir || !data?.products) return;
+    const produtos = data.products as Product[];
+    const normalizar = (v: string) => v.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").trim().toLowerCase();
+    const indisponiveis: string[] = [];
+    const revisados = pedidoParaRepetir.flatMap((item, i) => {
+      const nome = normalizar(item.name || "");
+      let produto = produtos.find((p) => normalizar(p.name) === nome);
+      if (!produto && nome.startsWith("salgadinhos")) produto = produtos.find((p) => normalizar(p.name).includes("salgadinh") && p.active);
+      if (produto && !produto.active) { indisponiveis.push(item.name); return []; }
+      let precoAtual: number | null = null;
+      if (produto) {
+        const tamanho = (Array.isArray(produto.sizes) ? produto.sizes : []).find((s) => normalizar(s.label) === normalizar(item.sizeLabel || ""));
+        precoAtual = tamanho?.price ?? produto.price ?? produto.sizes?.[0]?.price ?? null;
+      }
+      return [{
+        ...item, key: Date.now() + i,
+        unitPrice: precoAtual != null && Number.isFinite(Number(precoAtual)) ? Number(precoAtual) : Number(item.unitPrice || 0),
+        flavors: Array.isArray(item.flavors) ? item.flavors : [],
+        choices: item.choices && typeof item.choices === "object" && !Array.isArray(item.choices) ? item.choices : {},
+        checklist: Array.isArray(item.checklist) ? item.checklist : [],
+        singleFlavor: typeof item.singleFlavor === "string" ? item.singleFlavor : "",
+        sizeLabel: typeof item.sizeLabel === "string" ? item.sizeLabel : "",
+        obs: typeof item.obs === "string" ? item.obs : "",
+      }];
+    });
+    if (revisados.length) { setCart((atual) => [...atual, ...revisados]); setCartOpen(true); }
+    if (indisponiveis.length) alert("Alguns produtos não estão mais disponíveis e foram removidos do pedido: " + indisponiveis.join(", "));
+    if (revisados.length) alert("Confira seu carrinho: os preços foram atualizados conforme o cardápio atual sempre que o produto foi identificado.");
+    else if (!indisponiveis.length) alert("Não foi possível identificar os produtos deste pedido no cardápio atual. Monte seu pedido novamente, por favor.");
+    setPedidoParaRepetir(null);
+  }, [pedidoParaRepetir, data]);
   const dataLocalRioBranco = (data = new Date()) => {
     const partes = new Intl.DateTimeFormat("en-CA", {
       timeZone: "America/Rio_Branco", year: "numeric", month: "2-digit", day: "2-digit",
@@ -1205,12 +1235,12 @@ function Cardapio() {
                   {i.qty}x {i.name}
                 </b>
                 {i.sizeLabel ? <span className="cart-item-add-text">{i.sizeLabel}</span> : null}
-                {i.flavors.length > 0 ? (
+                {Array.isArray(i.flavors) && i.flavors.length > 0 ? (
                   <span className="cart-item-add-text cart-item-choice">
                     Sabores: {i.flavors.join(", ")}
                   </span>
                 ) : null}
-                {Object.keys(i.choices).length > 0 ? (
+                {i.choices && typeof i.choices === "object" && Object.keys(i.choices).length > 0 ? (
                   <span className="cart-item-add-text cart-item-choice">
                     Escolhas: {Object.entries(i.choices).map(([k, v]) => `${k}: ${v}`).join(" | ")}
                   </span>
