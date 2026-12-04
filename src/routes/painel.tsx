@@ -17,6 +17,7 @@ import {
   deleteCategory,
   deleteProduct,
   fetchOrdersReport,
+  getKitchenControlStart,
   cancelOrderFromReport,
   updateOrderStatus,
   archiveUnconfirmedOrders,
@@ -315,17 +316,21 @@ function PainelConteudo({ password }: { password: string }) {
   const [cozinhaAberta, setCozinhaAberta] = useState(true);
   const [colunasCozinhaAbertas, setColunasCozinhaAbertas] = useState<Record<string, boolean>>({ novo: true, em_preparo: true, pronto: true });
   const [somCozinhaAtivo, setSomCozinhaAtivo] = useState(false);
-  // Marco inicial local: a cozinha passa a acompanhar apenas pedidos recebidos a partir deste momento.
-  const [inicioControleCozinha, setInicioControleCozinha] = useState<string | null>(null);
-  useEffect(() => {
-    const chave = "bella_cozinha_inicio_controle_v1";
-    let inicio = window.localStorage.getItem(chave);
-    if (!inicio) {
-      inicio = new Date().toISOString();
-      window.localStorage.setItem(chave, inicio);
-    }
-    setInicioControleCozinha(inicio);
-  }, []);
+  // Marco inicial compartilhado no Supabase. O valor legado do navegador é enviado
+  // uma vez/por atualização para preservar o primeiro início definido na cozinha.
+  const doGetKitchenControlStart = useServerFn(getKitchenControlStart);
+  const { data: inicioControleCozinha } = useQuery({
+    queryKey: ["kitchen-control-start", password],
+    queryFn: async () => {
+      const chave = "bella_cozinha_inicio_controle_v1";
+      const inicioLegado = window.localStorage.getItem(chave);
+      const resultado = await doGetKitchenControlStart({ data: { password, candidateStart: inicioLegado } });
+      if (resultado?.startedAt) window.localStorage.setItem(chave, resultado.startedAt);
+      return resultado.startedAt;
+    },
+    enabled: Boolean(password),
+    refetchInterval: 10000,
+  });
   const idsPedidosCozinhaRef = useRef<Set<string> | null>(null);
   const audioCozinhaRef = useRef<any>(null);
   const doUpdateOrderStatus = useServerFn(updateOrderStatus);
