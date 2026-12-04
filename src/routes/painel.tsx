@@ -1006,7 +1006,7 @@ function PainelConteudo({ password }: { password: string }) {
                 </article>)}
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.4fr) minmax(280px,0.9fr)", gap: 14, alignItems: "start" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,320px),1fr))", gap: 14, alignItems: "start" }}>
                 <section style={{ background: "white", border: "1px solid #e5eaf1", borderRadius: 18, padding: "clamp(15px,2.5vw,22px)", boxShadow: "0 5px 18px #17203308" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", gap: 10 }}>
                     <div><div style={{ fontSize: 11, letterSpacing: 1, color: "#ea580c", fontWeight: 900 }}>PLANEJAMENTO</div><h2 style={{ fontSize: 18, margin: "5px 0", color: "#172033" }}>Lista inteligente de produção</h2><p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>Quantidades agrupadas a partir dos pedidos reais.</p></div>
