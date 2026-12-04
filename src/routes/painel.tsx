@@ -315,6 +315,17 @@ function PainelConteudo({ password }: { password: string }) {
   const [cozinhaAberta, setCozinhaAberta] = useState(true);
   const [colunasCozinhaAbertas, setColunasCozinhaAbertas] = useState<Record<string, boolean>>({ novo: true, em_preparo: true, pronto: true });
   const [somCozinhaAtivo, setSomCozinhaAtivo] = useState(false);
+  // Marco inicial local: a cozinha passa a acompanhar apenas pedidos recebidos a partir deste momento.
+  const [inicioControleCozinha, setInicioControleCozinha] = useState<string | null>(null);
+  useEffect(() => {
+    const chave = "bella_cozinha_inicio_controle_v1";
+    let inicio = window.localStorage.getItem(chave);
+    if (!inicio) {
+      inicio = new Date().toISOString();
+      window.localStorage.setItem(chave, inicio);
+    }
+    setInicioControleCozinha(inicio);
+  }, []);
   const idsPedidosCozinhaRef = useRef<Set<string> | null>(null);
   const audioCozinhaRef = useRef<any>(null);
   const doUpdateOrderStatus = useServerFn(updateOrderStatus);
@@ -322,23 +333,18 @@ function PainelConteudo({ password }: { password: string }) {
   const [abaCozinha, setAbaCozinha] = useState<"hoje" | "amanha" | "proximos">("hoje");
   const { data: pedidosCozinhaData, isLoading: carregandoCozinha, isError: erroCarregamentoCozinha, error: detalheErroCozinha, refetch: atualizarCozinha } = useQuery({
     queryKey: ["kitchen-orders", password, hojeISO()],
-    queryFn: async () => {
-      const hoje = hojeISO();
-      // A falha no arquivamento não pode impedir a consulta da fila da cozinha.
-      try {
-        await doArchiveUnconfirmedOrders({ data: { password, today: hoje } });
-      } catch (erro) {
-        console.error("Falha ao arquivar pedidos antigos da cozinha:", erro);
-      }
-      return doFetchOrdersReport({ data: { password, startDate: "2000-01-01", endDate: "2099-12-31", dateField: "agendada" } });
-    },
+    queryFn: () => doFetchOrdersReport({ data: { password, startDate: "2000-01-01", endDate: "2099-12-31", dateField: "agendada" } }),
     enabled: Boolean(password),
     refetchInterval: 10000,
     refetchIntervalInBackground: true,
   });
   const todosPedidosCozinha = pedidosCozinhaData?.orders ?? [];
-  const pedidosArquivoSemBaixa = todosPedidosCozinha.filter((p: any) => String(p.status ?? "").toLowerCase() === "sem_baixa");
-  const pedidosCozinha = todosPedidosCozinha.filter((p: any) => {
+  // Pedidos anteriores ao início do novo controle continuam nos relatórios, mas não poluem a cozinha.
+  const pedidosDoNovoControle = inicioControleCozinha
+    ? todosPedidosCozinha.filter((p: any) => p.created_at && new Date(p.created_at).getTime() >= new Date(inicioControleCozinha).getTime())
+    : [];
+  const pedidosArquivoSemBaixa = pedidosDoNovoControle.filter((p: any) => String(p.status ?? "").toLowerCase() === "sem_baixa");
+  const pedidosCozinha = pedidosDoNovoControle.filter((p: any) => {
     const status = String(p.status ?? "novo").toLowerCase();
     return status !== "cancelado" && status !== "entregue" && status !== "sem_baixa";
   });
