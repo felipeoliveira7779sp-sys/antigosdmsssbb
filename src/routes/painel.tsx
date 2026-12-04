@@ -540,6 +540,38 @@ function PainelConteudo({ password }: { password: string }) {
   const pedidosIniciadosBella = pedidosAbaCozinha.filter((p: any) => ["em_preparo", "pronto"].includes(String(p.status ?? "").toLowerCase())).length;
   const pedidosProntosBella = pedidosAbaCozinha.filter((p: any) => String(p.status ?? "").toLowerCase() === "pronto").length;
   const progressoPedidosBella = totalPedidosBella ? Math.round((pedidosIniciadosBella / totalPedidosBella) * 100) : 0;
+  function montarResumoProducaoBella() {
+    const periodo = abaCozinha === "hoje" ? "HOJE" : abaCozinha === "amanha" ? "AMANHÃ" : "PRÓXIMOS DIAS";
+    const linhas = resumoBellaInteligencia.map((item) => `• ${item.nome}: ${item.total} pacote(s)/item(ns)`);
+    const totalItens = resumoBellaInteligencia.reduce((soma, item) => soma + item.total, 0);
+    const pedidosPorStatus = {
+      novos: pedidosAbaCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").length,
+      preparo: pedidosAbaCozinha.filter((p: any) => String(p.status ?? "").toLowerCase() === "em_preparo").length,
+      prontos: pedidosAbaCozinha.filter((p: any) => String(p.status ?? "").toLowerCase() === "pronto").length,
+    };
+    return [
+      "🧠 *BELLA INTELIGÊNCIA — RESUMO DE PRODUÇÃO*",
+      `📅 *Período:* ${periodo}`,
+      `📦 *Pedidos ativos:* ${totalPedidosBella}`,
+      `🧾 *Itens/pacotes registrados:* ${totalItens}`,
+      `🟠 *Novos:* ${pedidosPorStatus.novos}  |  🔵 *Em preparo:* ${pedidosPorStatus.preparo}  |  🟢 *Prontos:* ${pedidosPorStatus.prontos}`,
+      "",
+      "*PRODUÇÃO POR PRODUTO*",
+      ...(linhas.length ? linhas : ["Nenhum item nos pedidos ativos deste período."]),
+      "",
+      "_Observação: os totais representam as quantidades/pacotes salvos nos pedidos. Não são unidades individuais de salgadinhos._",
+    ].join("\\n");
+  }
+
+  async function copiarResumoProducaoBella() {
+    const texto = montarResumoProducaoBella();
+    try {
+      await navigator.clipboard.writeText(texto);
+      flash("Resumo de produção copiado. Agora é só colar no WhatsApp.");
+    } catch {
+      flash("Não foi possível copiar automaticamente. Verifique a permissão de área de transferência do navegador.", true);
+    }
+  }
 
   const todosPedidosRelatorio = relatorio?.orders ?? [];
   const pedidosCancelados = todosPedidosRelatorio.filter((p: any) => String(p.status ?? "").toLowerCase() === "cancelado");
@@ -1010,7 +1042,10 @@ function PainelConteudo({ password }: { password: string }) {
                 <section style={{ background: "white", border: "1px solid #e5eaf1", borderRadius: 18, padding: "clamp(15px,2.5vw,22px)", boxShadow: "0 5px 18px #17203308" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", gap: 10 }}>
                     <div><div style={{ fontSize: 11, letterSpacing: 1, color: "#ea580c", fontWeight: 900 }}>PLANEJAMENTO</div><h2 style={{ fontSize: 18, margin: "5px 0", color: "#172033" }}>Lista inteligente de produção</h2><p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>Quantidades agrupadas a partir dos pedidos reais.</p></div>
-                    <span style={{ borderRadius: 20, padding: "6px 9px", background: "#fff7ed", color: "#c2410c", fontSize: 11, fontWeight: 900 }}>{resumoBellaInteligencia.length} produtos</span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap", justifyContent: "end" }}>
+                      <span style={{ borderRadius: 20, padding: "6px 9px", background: "#fff7ed", color: "#c2410c", fontSize: 11, fontWeight: 900 }}>{resumoBellaInteligencia.length} produtos</span>
+                      <button type="button" onClick={copiarResumoProducaoBella} style={{ border: "1px solid #fed7aa", borderRadius: 9, background: "#fff7ed", color: "#c2410c", padding: "7px 10px", fontSize: 11, fontWeight: 900, cursor: "pointer" }}>Copiar resumo ↗</button>
+                    </div>
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto auto auto", gap: 8, padding: "13px 0 8px", borderBottom: "1px solid #edf0f5", color: "#94a3b8", fontSize: 10, fontWeight: 900, textTransform: "uppercase" }}>
                     <span>Produto / tamanho</span><span style={{ textAlign: "right" }}>Total</span><span style={{ textAlign: "right" }}>Novos</span><span style={{ textAlign: "right" }}>Em andamento</span>
