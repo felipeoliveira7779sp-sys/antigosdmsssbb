@@ -318,7 +318,7 @@ function PainelConteudo({ password }: { password: string }) {
   const idsPedidosCozinhaRef = useRef<Set<string> | null>(null);
   const doUpdateOrderStatus = useServerFn(updateOrderStatus);
   const doArchiveUnconfirmedOrders = useServerFn(archiveUnconfirmedOrders);
-  const [abaCozinha, setAbaCozinha] = useState<"hoje" | "futuras">("hoje");
+  const [abaCozinha, setAbaCozinha] = useState<"hoje" | "amanha" | "proximos">("hoje");
   const { data: pedidosCozinhaData, isLoading: carregandoCozinha, refetch: atualizarCozinha } = useQuery({
     queryKey: ["kitchen-orders", password, hojeISO()],
     queryFn: async () => {
@@ -344,9 +344,11 @@ function PainelConteudo({ password }: { password: string }) {
     const valor = (tipo: string) => partes.find((parte) => parte.type === tipo)?.value ?? "";
     return { data: `${valor("year")}-${valor("month")}-${valor("day")}`, hora: `${valor("hour")}:${valor("minute")}` };
   })();
+  const amanhaCozinha = deslocarDiaISO(agoraCozinha.data, 1);
   const pedidosHojeCozinha = pedidosCozinha.filter((p: any) => p.scheduled_date === agoraCozinha.data);
-  const pedidosFuturosCozinha = pedidosCozinha.filter((p: any) => String(p.scheduled_date ?? "") > agoraCozinha.data);
-  const pedidosAbaCozinha = abaCozinha === "hoje" ? pedidosHojeCozinha : pedidosFuturosCozinha;
+  const pedidosAmanhaCozinha = pedidosCozinha.filter((p: any) => p.scheduled_date === amanhaCozinha);
+  const pedidosProximosCozinha = pedidosCozinha.filter((p: any) => String(p.scheduled_date ?? "") > amanhaCozinha).sort((a: any, b: any) => `${a.scheduled_date}T${a.scheduled_time || "23:59"}`.localeCompare(`${b.scheduled_date}T${b.scheduled_time || "23:59"}`));
+  const pedidosAbaCozinha = abaCozinha === "hoje" ? pedidosHojeCozinha : abaCozinha === "amanha" ? pedidosAmanhaCozinha : pedidosProximosCozinha;
   function minutosAtrasoAgendado(p: any) {
     if (p.order_mode !== "agendado" || p.scheduled_date !== agoraCozinha.data || !p.scheduled_time) return 0;
     const [h, m] = String(p.scheduled_time).slice(0, 5).split(":").map(Number);
@@ -952,10 +954,11 @@ function PainelConteudo({ password }: { password: string }) {
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
               <button type="button" style={abaCozinha === "hoje" ? btn : btnGhost} onClick={() => setAbaCozinha("hoje")}>Hoje ({pedidosHojeCozinha.length})</button>
-              <button type="button" style={abaCozinha === "futuras" ? btn : btnGhost} onClick={() => setAbaCozinha("futuras")}>Amanhã / Encomendas ({pedidosFuturosCozinha.length})</button>
+              <button type="button" style={abaCozinha === "amanha" ? btn : btnGhost} onClick={() => setAbaCozinha("amanha")}>Amanhã ({pedidosAmanhaCozinha.length})</button>
+              <button type="button" style={abaCozinha === "proximos" ? btn : btnGhost} onClick={() => setAbaCozinha("proximos")}>Próximos dias ({pedidosProximosCozinha.length})</button>
             </div>
             <section style={{ background: "var(--bs-surface-soft)", border: "1px solid var(--bs-line)", borderRadius: 12, padding: 12, marginBottom: 12 }}>
-              <b style={{ fontSize: "0.85rem" }}>📦 Resumo rápido de produção — {abaCozinha === "hoje" ? "Hoje" : "Encomendas futuras"}</b>
+              <b style={{ fontSize: "0.85rem" }}>📦 Resumo rápido de produção — {abaCozinha === "hoje" ? "Hoje" : abaCozinha === "amanha" ? "Amanhã" : "Próximos dias"}</b>
               {resumoAbaCozinha.length ? <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 8 }}>
                 {resumoAbaCozinha.map(([nome, qtd]) => <span key={nome} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 8, padding: "6px 9px", fontSize: "0.76rem" }}><b>{qtd}x</b> {nome}</span>)}
               </div> : <p style={{ ...dica, margin: "7px 0 0" }}>Nenhum item programado nesta data.</p>}
@@ -986,7 +989,7 @@ function PainelConteudo({ password }: { password: string }) {
                           <b style={{ fontSize: "0.86rem" }}>{p.customer_name || "Cliente"}</b>
                           {minutos !== null ? <span style={{ fontSize: "0.68rem", color: urgente ? "#dc2626" : "var(--bs-muted)", whiteSpace: "nowrap" }}>há {minutos} min</span> : null}
                         </div>
-                        <p style={{ fontSize: "0.7rem", color: "var(--bs-muted)", margin: "3px 0 7px" }}>{p.order_type === "entrega" ? "🚚 Entrega" : "🛍️ Retirada"}{p.order_type === "entrega" && p.address ? " • " + p.address : ""}</p>
+                        <p style={{ fontSize: "0.7rem", color: "var(--bs-muted)", margin: "3px 0 7px" }}>{abaCozinha === "proximos" && p.scheduled_date ? `📅 ${new Date(`${p.scheduled_date}T12:00:00`).toLocaleDateString("pt-BR")} • ` : ""}{p.order_type === "entrega" ? "🚚 Entrega" : "🛍️ Retirada"}{p.order_type === "entrega" && p.address ? " • " + p.address : ""}</p>
                         <div style={{ display: "grid", gap: 5 }}>
                           {itens.map((item: any, idx: number) => {
                             const sabores = [...(Array.isArray(item.flavors) ? item.flavors : typeof item.flavors === "string" ? [item.flavors] : []), ...(item.singleFlavor ? [String(item.singleFlavor)] : []), ...(item.choices && typeof item.choices === "object" ? Object.values(item.choices).flatMap((v: any) => Array.isArray(v) ? v : [v]) : [])].filter(Boolean).map(String);
