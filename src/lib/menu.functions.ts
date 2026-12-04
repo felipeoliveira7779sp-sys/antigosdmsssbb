@@ -330,7 +330,7 @@ export const fetchOrdersReport = createServerFn({ method: "POST" })
 
 const archiveUnconfirmedOrdersSchema = z.object({
   password: z.string(),
-  today: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+  today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
 export const archiveUnconfirmedOrders = createServerFn({ method: "POST" })
