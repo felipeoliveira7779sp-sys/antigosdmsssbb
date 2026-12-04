@@ -107,7 +107,7 @@ begin
   insert into public.kitchen_control_settings (id, started_at, updated_at)
   values ('main', coalesce(p_candidate_start, now()), now())
   on conflict (id) do update
-    set started_at = least(public.kitchen_control_settings.started_at, excluded.started_at),
+    set started_at = least(kitchen_control_settings.started_at, excluded.started_at),
         updated_at = now()
   returning started_at into v_started_at;
   return v_started_at;
