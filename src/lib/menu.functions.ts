@@ -1,5 +1,4 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 
 function checkPassword(password: string) {
@@ -420,6 +419,7 @@ export const cancelOrderFromReport = createServerFn({ method: "POST" })
 export const createOrder = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => orderSchema.parse(d))
   .handler(async ({ data }) => {
+    const { createHash, randomBytes } = await import("node:crypto");
     const db = await admin();
     const trackingToken = randomBytes(32).toString("hex");
     const trackingTokenHash = createHash("sha256").update(trackingToken).digest("hex");
@@ -442,6 +442,7 @@ const orderTrackingSchema = z.object({
 export const getOrderTracking = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => orderTrackingSchema.parse(d))
   .handler(async ({ data }) => {
+    const { createHash } = await import("node:crypto");
     const tokenHash = createHash("sha256").update(data.token.toLowerCase()).digest("hex");
     const db = await admin();
     const { data: order, error } = await db
