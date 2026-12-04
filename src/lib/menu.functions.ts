@@ -468,7 +468,7 @@ export const getOrderTracking = createServerFn({ method: "POST" })
     const db = await admin();
     const { data: order, error } = await db
       .from("orders")
-      .select("id, status, order_type, order_mode, scheduled_date, scheduled_time, created_at, ready_at, dispatched_at, completed_at, items, subtotal, delivery_fee, surcharge, total, payment_method")
+      .select("status, order_type, order_mode, scheduled_date, scheduled_time, created_at, ready_at, dispatched_at, completed_at")
       .eq("tracking_token_hash", tokenHash)
       .maybeSingle();
     if (error) throw new Error("Não foi possível consultar o acompanhamento agora.");
