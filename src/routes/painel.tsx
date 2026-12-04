@@ -712,8 +712,9 @@ function PainelConteudo({ password }: { password: string }) {
         ].map((s: any) => String(s).trim()).filter(Boolean);
         if (saborUnico) {
           porSabor.set(saborUnico, (porSabor.get(saborUnico) ?? 0) + unidades);
-        } else if (saboresSelecionados.length === 1 && saboresSelecionados[0].toLowerCase() !== "sortidos") {
-          porSabor.set(saboresSelecionados[0], (porSabor.get(saboresSelecionados[0]) ?? 0) + unidades);
+        } else if (saboresSelecionados.length === 1 && saboresSelecionados[0]?.toLowerCase() !== "sortidos" && saboresSelecionados[0]) {
+          const sabor = saboresSelecionados[0];
+          porSabor.set(sabor, (porSabor.get(sabor) ?? 0) + unidades);
         } else if (saboresSelecionados.some((s) => s.toLowerCase() === "sortidos")) {
           unidadesEmSortidos += unidades;
         } else if (saboresSelecionados.length > 1) {
