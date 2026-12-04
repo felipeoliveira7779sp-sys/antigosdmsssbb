@@ -613,7 +613,7 @@ function PainelConteudo({ password }: { password: string }) {
   function liberadoParaSaida(pedido: any) {
     if (pedido.order_mode !== "agendado") return true;
     const horario = String(pedido.scheduled_time || "").slice(0, 5);
-    if (!pedido.scheduled_date || !/^\\d{2}:\\d{2}$/.test(horario)) return false;
+    if (!pedido.scheduled_date || !/^\d{2}:\d{2}$/.test(horario)) return false;
     const agendado = new Date(`${pedido.scheduled_date}T${horario}:00-05:00`).getTime();
     const antecedencia = pedido.order_type === "retirada" ? 0 : 15;
     return Number.isFinite(agendado) && Date.now() >= agendado - antecedencia * 60 * 1000;
@@ -621,7 +621,7 @@ function PainelConteudo({ password }: { password: string }) {
   function textoLiberacaoSaida(pedido: any) {
     if (pedido.order_mode !== "agendado") return "";
     const horario = String(pedido.scheduled_time || "").slice(0, 5);
-    if (!pedido.scheduled_date || !/^\\d{2}:\\d{2}$/.test(horario)) return "Aguardando conferência do horário agendado";
+    if (!pedido.scheduled_date || !/^\d{2}:\d{2}$/.test(horario)) return "Aguardando conferência do horário agendado";
     const agendado = new Date(`${pedido.scheduled_date}T${horario}:00-05:00`);
     const antecedencia = pedido.order_type === "retirada" ? 0 : 15;
     const liberar = new Date(agendado.getTime() - antecedencia * 60 * 1000);
