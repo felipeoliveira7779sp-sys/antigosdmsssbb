@@ -764,7 +764,7 @@ function Cardapio() {
     // Registra o pedido antes de abrir o WhatsApp
     setEnviando(true);
     try {
-      const { id } = await doCreateOrder({
+      const { id, trackingToken } = await doCreateOrder({
         data: {
           customer_name: nome,
           customer_phone: telefoneDigitos,
@@ -791,6 +791,8 @@ function Cardapio() {
       });
       // Insere o identificador no cabeçalho sem depender de emojis ou formatação especial.
       txt = txt.replace("PEDIDO Nº A DEFINIR", `PEDIDO Nº ${id.slice(0, 8).toUpperCase()}`);
+      const trackingUrl = new URL(`/acompanhar/${trackingToken}`, window.location.origin).toString();
+      txt += `\n\n🔎 *Acompanhe seu pedido em tempo real:* ${trackingUrl}`;
     } catch (e) {
       setEnviando(false);
       alert(e instanceof Error ? e.message : "Não foi possível registrar o pedido.");
