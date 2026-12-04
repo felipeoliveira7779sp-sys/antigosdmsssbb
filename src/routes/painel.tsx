@@ -615,14 +615,16 @@ function PainelConteudo({ password }: { password: string }) {
     const horario = String(pedido.scheduled_time || "").slice(0, 5);
     if (!pedido.scheduled_date || !/^\\d{2}:\\d{2}$/.test(horario)) return false;
     const agendado = new Date(`${pedido.scheduled_date}T${horario}:00-05:00`).getTime();
-    return Number.isFinite(agendado) && Date.now() >= agendado - 15 * 60 * 1000;
+    const antecedencia = pedido.order_type === "retirada" ? 0 : 15;
+    return Number.isFinite(agendado) && Date.now() >= agendado - antecedencia * 60 * 1000;
   }
   function textoLiberacaoSaida(pedido: any) {
     if (pedido.order_mode !== "agendado") return "";
     const horario = String(pedido.scheduled_time || "").slice(0, 5);
     if (!pedido.scheduled_date || !/^\\d{2}:\\d{2}$/.test(horario)) return "Aguardando conferência do horário agendado";
     const agendado = new Date(`${pedido.scheduled_date}T${horario}:00-05:00`);
-    const liberar = new Date(agendado.getTime() - 15 * 60 * 1000);
+    const antecedencia = pedido.order_type === "retirada" ? 0 : 15;
+    const liberar = new Date(agendado.getTime() - antecedencia * 60 * 1000);
     return `Liberação a partir de ${liberar.toLocaleTimeString("pt-BR", { timeZone: "America/Rio_Branco", hour: "2-digit", minute: "2-digit" })}`;
   }
   const colunasCozinha = [
