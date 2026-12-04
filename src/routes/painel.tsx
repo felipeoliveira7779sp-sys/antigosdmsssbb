@@ -950,14 +950,12 @@ function PainelConteudo({ password }: { password: string }) {
   return (
     <div className="bella st-body admin-page">
       <div className="app-container admin-container">
-        <header className="admin-header admin-dashboard-header">
-          <div className="admin-brand-mark">B</div>
-          <div className="admin-header-copy">
-            <p className="admin-eyebrow">BELLA SALGADINHOS · GESTÃO</p>
-            <h1 className="admin-title">Painel administrativo</h1>
-            <p className="admin-description">Tudo da sua loja em um só lugar. Escolha uma área para começar.</p>
-          </div>
-          <a className="admin-view-menu" href="/" target="_blank" rel="noreferrer">Ver cardápio ↗</a>
+        <header className="admin-header">
+          <p className="admin-eyebrow">Bella Salgadinhos</p>
+          <h1 className="admin-title">Painel do dono</h1>
+          <p className="admin-description">
+            Ajustes do dia a dia ficam no topo. O resto está nas seções abaixo (toque para abrir).
+          </p>
         </header>
 
         {msg ? (
@@ -965,31 +963,6 @@ function PainelConteudo({ password }: { password: string }) {
             {msg.texto}
           </div>
         ) : null}
-
-        <section className="admin-overview" aria-label="Resumo do painel">
-          <div className="admin-overview-heading">
-            <div><span className="admin-kicker">VISÃO GERAL</span><h2>Bem-vindo à Bella</h2><p>Acompanhe os números e acesse rapidamente as ferramentas.</p></div>
-            <span className="admin-live-indicator"><i /> Atualização automática</span>
-          </div>
-          <div className="admin-stat-grid">
-            <article className="admin-stat-card"><span className="admin-stat-icon indigo">▣</span><div><small>Produtos cadastrados</small><strong>{products.length}</strong><em>{products.filter((p) => p.active).length} disponíveis no cardápio</em></div></article>
-            <article className="admin-stat-card"><span className="admin-stat-icon violet">▦</span><div><small>Categorias</small><strong>{categories.length}</strong><em>Organização do cardápio</em></div></article>
-            <article className="admin-stat-card"><span className="admin-stat-icon teal">↗</span><div><small>Pedidos na cozinha</small><strong>{pedidosCozinha.length}</strong><em>{pedidosHojeCozinha.length} para hoje</em></div></article>
-            <article className="admin-stat-card"><span className="admin-stat-icon amber">◷</span><div><small>Status da loja</small><strong className="admin-stat-status">{store ? (lojaEstaAberta(store.open_status, new Date(), store.hours_text) ? "Aberta" : "Fechada") : "—"}</strong><em>{store?.open_status === "auto" ? "Seguindo o horário" : "Status configurado manualmente"}</em></div></article>
-          </div>
-        </section>
-
-        <section className="admin-shortcuts" aria-label="Atalhos administrativos">
-          <div className="admin-shortcuts-heading"><div><span className="admin-kicker">ACESSO RÁPIDO</span><h2>O que você deseja fazer?</h2></div></div>
-          <div className="admin-shortcut-grid">
-            <button type="button" className="admin-shortcut intelligence" onClick={() => setTelaBellaInteligencia(true)}><span>✦</span><b>Bella Inteligência</b><small>Resumo e planejamento da produção</small><i>↗</i></button>
-            <a className="admin-shortcut" href="#admin-cozinha"><span>♨</span><b>Painel da cozinha</b><small>Organizar e acompanhar pedidos</small><i>↗</i></a>
-            <a className="admin-shortcut" href="#admin-relatorios"><span>▥</span><b>Relatórios e vendas</b><small>Consultar resultados e pedidos</small><i>↗</i></a>
-            <a className="admin-shortcut" href="#admin-produtos"><span>◇</span><b>Produtos</b><small>Preços, fotos e disponibilidade</small><i>↗</i></a>
-            <a className="admin-shortcut" href="#admin-categorias" onClick={() => { const el = document.getElementById("admin-categorias"); if (el instanceof HTMLDetailsElement) el.open = true; }}><span>▤</span><b>Categorias</b><small>Organizar as seções do cardápio</small><i>↗</i></a>
-            <a className="admin-shortcut" href="#admin-loja" onClick={() => { const el = document.getElementById("admin-loja"); if (el instanceof HTMLDetailsElement) el.open = true; }}><span>⚙</span><b>Configurações da loja</b><small>Dados, horário e entrega</small><i>↗</i></a>
-          </div>
-        </section>
 
         {telaBellaInteligencia ? (
           <div role="dialog" aria-modal="true" aria-label="Bella Inteligência" style={{ position: "fixed", inset: 0, zIndex: 10000, overflowY: "auto", background: "#f5f7fb", color: "#182235", padding: "clamp(14px, 3vw, 30px)" }}>
@@ -1079,7 +1052,13 @@ function PainelConteudo({ password }: { password: string }) {
           </div>
         ) : null}
 
-
+        <div style={{ marginBottom: 16, borderRadius: 18, padding: "18px 20px", background: "linear-gradient(110deg,#fff7ed,#fff 68%)", border: "1px solid #fed7aa", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ width: 42, height: 42, borderRadius: 13, display: "grid", placeItems: "center", background: "#f97316", color: "white", fontSize: 20 }}>✦</div>
+            <div><div style={{ fontSize: 11, color: "#c2410c", letterSpacing: 1.4, fontWeight: 900 }}>NOVA CENTRAL</div><div style={{ fontSize: 17, fontWeight: 900, color: "#172033" }}>Bella Inteligência</div><div style={{ fontSize: 12, color: "#64748b" }}>Produção, prioridades e visão geral em tempo real.</div></div>
+          </div>
+          <button type="button" onClick={() => setTelaBellaInteligencia(true)} style={{ ...btn, background: "#ea580c", borderColor: "#ea580c", padding: "12px 18px" }}>Abrir Bella Inteligência ↗</button>
+        </div>
 
         {/* ---------- Ajustes rápidos ---------- */}
         {store ? (
@@ -1152,7 +1131,7 @@ function PainelConteudo({ password }: { password: string }) {
 
 
         {/* ---------- Painel da cozinha ---------- */}
-        <section id="admin-cozinha" className="admin-module admin-kitchen-module" style={telaCozinha ? { ...secao, position: "fixed", inset: 0, zIndex: 9999, overflowY: "auto", borderRadius: 0, padding: 16, margin: 0, background: "var(--bs-card)" } : secao}>
+        <section style={telaCozinha ? { ...secao, position: "fixed", inset: 0, zIndex: 9999, overflowY: "auto", borderRadius: 0, padding: 16, margin: 0, background: "var(--bs-card)" } : secao}>
           <button type="button" onClick={() => setCozinhaAberta((v) => !v)} aria-expanded={cozinhaAberta}
             style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "16px 20px", border: 0, background: "transparent", color: "var(--bs-ink)", cursor: "pointer", textAlign: "left" }}>
             <span>
@@ -1283,7 +1262,7 @@ function PainelConteudo({ password }: { password: string }) {
         </section>
 
         {/* ---------- Relatórios & vendas ---------- */}
-        <section id="admin-relatorios" className="admin-module admin-reports" style={{ ...secao, padding: 20 }}>
+        <section className="admin-reports" style={{ ...secao, padding: 20 }}>
           <div style={{ padding: "0 0 14px" }}>
             <p className="admin-eyebrow" style={{ marginBottom: 5 }}>VISÃO DO NEGÓCIO</p>
             <h2 className="admin-section-heading" style={{ padding: 0, cursor: "default" }}>📊 Relatórios &amp; vendas</h2>
@@ -1383,7 +1362,7 @@ function PainelConteudo({ password }: { password: string }) {
 
         {/* ---------- Dados da loja ---------- */}
         {store ? (
-          <details id="admin-loja" className="admin-module" style={secao}>
+          <details style={secao}>
             <summary style={secaoTitulo}>🏪 Dados da loja</summary>
             <div style={secaoCorpo}>
               <p style={dica}>Nome</p>
@@ -1434,7 +1413,7 @@ function PainelConteudo({ password }: { password: string }) {
 
         {/* ---------- Entrega ---------- */}
         {store ? (
-          <details id="admin-entrega" className="admin-module" style={secao} open={semPonto}>
+          <details style={secao} open={semPonto}>
             <summary style={secaoTitulo}>
               📍 Entrega: endereço da loja {semPonto ? "⚠️ falta localizar" : "✅"}
             </summary>
@@ -1534,7 +1513,7 @@ function PainelConteudo({ password }: { password: string }) {
         ) : null}
 
         {/* ---------- Categorias ---------- */}
-        <details id="admin-categorias" className="admin-module" style={secao}>
+        <details style={secao}>
           <summary style={secaoTitulo}>🗂️ Categorias ({categories.length})</summary>
           <div style={secaoCorpo}>
             {[...categories].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((c, index, arr) => (
@@ -1562,7 +1541,7 @@ function PainelConteudo({ password }: { password: string }) {
         </details>
 
         {/* ---------- Produtos ---------- */}
-        <section id="admin-produtos" className="admin-module" style={{ ...secao, overflow: "hidden" }}>
+        <section style={{ ...secao, overflow: "hidden" }}>
           <div style={{ ...secaoTitulo, cursor: "default" }}>🍽️ Produtos <span style={{ color: "#6b7280", fontWeight: 500 }}>({products.length})</span></div>
           <div style={secaoCorpo}>
             <p style={{ ...dica, marginTop: 0 }}>Escolha uma categoria para ver e editar somente os produtos dela.</p>
