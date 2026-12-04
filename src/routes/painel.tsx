@@ -986,10 +986,22 @@ function PainelConteudo({ password }: { password: string }) {
               <button type="button" style={abaCozinha === "proximos" ? btn : btnGhost} onClick={() => setAbaCozinha("proximos")}>Próximos dias ({pedidosProximosCozinha.length})</button>
             </div>
             <section style={{ background: "var(--bs-surface-soft)", border: "1px solid var(--bs-line)", borderRadius: 12, padding: 12, marginBottom: 12 }}>
-              <b style={{ fontSize: "0.85rem" }}>📦 Resumo rápido de produção — {abaCozinha === "hoje" ? "Hoje" : abaCozinha === "amanha" ? "Amanhã" : "Próximos dias"}</b>
-              {resumoAbaCozinha.length ? <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 8 }}>
+              <b style={{ fontSize: "0.85rem" }}>📦 Resumo de produção — {abaCozinha === "hoje" ? "Hoje" : abaCozinha === "amanha" ? "Amanhã" : "Próximos dias"}</b>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(125px, 1fr))", gap: 8, marginTop: 9 }}>
+                <div style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10 }}>
+                  <strong style={{ display: "block", fontSize: "1.25rem", color: "var(--bs-ink)" }}>{pedidosAbaCozinha.length}</strong>
+                  <span style={{ fontSize: "0.7rem", color: "var(--bs-muted)" }}>Pedidos agendados</span>
+                </div>
+                <div style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10 }}>
+                  <strong style={{ display: "block", fontSize: "1.25rem", color: "var(--bs-ink)" }}>{pedidosAbaCozinha.reduce((total: number, pedido: any) => total + (Array.isArray(pedido.items) ? pedido.items.reduce((soma: number, item: any) => soma + Math.max(0, Number(item.qty) || 0), 0) : 0), 0)}</strong>
+                  <span style={{ fontSize: "0.7rem", color: "var(--bs-muted)" }}>Pacotes / itens pedidos</span>
+                </div>
+              </div>
+              <p style={{ ...dica, margin: "10px 0 6px" }}>Quantidade agrupada por produto e tamanho:</p>
+              {resumoAbaCozinha.length ? <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
                 {resumoAbaCozinha.map(([nome, qtd]) => <span key={nome} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 8, padding: "6px 9px", fontSize: "0.76rem" }}><b>{qtd}x</b> {nome}</span>)}
               </div> : <p style={{ ...dica, margin: "7px 0 0" }}>Nenhum item programado nesta data.</p>}
+              <p style={{ ...dica, margin: "9px 0 0" }}>A contagem representa os pacotes/itens cadastrados nos pedidos, não a quantidade de salgadinhos individuais.</p>
             </section>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 285px), 1fr))", gap: 12, alignItems: "start", paddingBottom: 8 }}>
               {colunasCozinha.map((coluna) => (
