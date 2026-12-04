@@ -439,6 +439,27 @@ const orderTrackingSchema = z.object({
   token: z.string().regex(/^[a-f0-9]{64}$/i),
 });
 
+const orderHistorySchema = z.object({ tokens: z.array(z.string().regex(/^[a-f0-9]{64}$/i)).max(50) });
+
+export const getOrdersHistory = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => orderHistorySchema.parse(d))
+  .handler(async ({ data }) => {
+    if (!data.tokens.length) return [];
+    const { createHash } = await import("node:crypto");
+    const tokenByHash = new Map(data.tokens.map((token) => [
+      createHash("sha256").update(token.toLowerCase()).digest("hex"), token.toLowerCase(),
+    ]));
+    const db = await admin();
+    const { data: orders, error } = await db.from("orders")
+      .select("id, tracking_token_hash, status, order_type, order_mode, scheduled_date, scheduled_time, created_at, ready_at, dispatched_at, completed_at, items, subtotal, delivery_fee, surcharge, total, payment_method")
+      .in("tracking_token_hash", [...tokenByHash.keys()])
+      .order("created_at", { ascending: false }).limit(50);
+    if (error) throw new Error("Não foi possível carregar seu histórico agora.");
+    return (orders ?? []).map(({ tracking_token_hash, ...order }) => ({
+      ...order, trackingToken: tokenByHash.get(tracking_token_hash) ?? null,
+    }));
+  });
+
 export const getOrderTracking = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => orderTrackingSchema.parse(d))
   .handler(async ({ data }) => {
@@ -447,7 +468,7 @@ export const getOrderTracking = createServerFn({ method: "POST" })
     const db = await admin();
     const { data: order, error } = await db
       .from("orders")
-      .select("status, order_type, order_mode, scheduled_date, scheduled_time, created_at, ready_at, dispatched_at, completed_at")
+      .select("id, status, order_type, order_mode, scheduled_date, scheduled_time, created_at, ready_at, dispatched_at, completed_at, items, subtotal, delivery_fee, surcharge, total, payment_method")
       .eq("tracking_token_hash", tokenHash)
       .maybeSingle();
     if (error) throw new Error("Não foi possível consultar o acompanhamento agora.");
