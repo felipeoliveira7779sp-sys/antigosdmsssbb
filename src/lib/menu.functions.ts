@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 
 function checkPassword(password: string) {
@@ -338,7 +339,7 @@ export const fetchOrdersReport = createServerFn({ method: "POST" })
     const { data: rows, error, count } = await db
       .from("orders")
       .select(
-        "id, created_at, customer_name, customer_phone, order_type, order_mode, scheduled_date, scheduled_time, payment_method, change_for, cep, address, distance_km, distance_estimated, delivery_fee, surcharge, subtotal, total, items, status",
+        "id, created_at, customer_name, customer_phone, order_type, order_mode, scheduled_date, scheduled_time, payment_method, change_for, cep, address, distance_km, distance_estimated, delivery_fee, surcharge, subtotal, total, items, status, ready_at, dispatched_at, completed_at",
         { count: "exact" },
       )
       .gte(colunaData, start)
@@ -375,7 +376,7 @@ export const archiveUnconfirmedOrders = createServerFn({ method: "POST" })
 const updateOrderStatusSchema = z.object({
   password: z.string(),
   orderId: z.string().uuid(),
-  status: z.enum(["novo", "em_preparo", "pronto", "entregue", "sem_baixa"]),
+  status: z.enum(["novo", "em_preparo", "pronto", "em_entrega", "entregue", "sem_baixa"]),
 });
 
 export const updateOrderStatus = createServerFn({ method: "POST" })
@@ -383,7 +384,23 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     checkPassword(data.password);
     const db = await admin();
-    const { error } = await db.from("orders").update({ status: data.status }).eq("id", data.orderId);
+    const agora = new Date().toISOString();
+    const atualizacao: Record<string, string | null> = { status: data.status };
+    if (data.status === "pronto") {
+      atualizacao.ready_at = agora;
+      atualizacao.dispatched_at = null;
+      atualizacao.completed_at = null;
+    } else if (data.status === "em_entrega") {
+      atualizacao.dispatched_at = agora;
+      atualizacao.completed_at = null;
+    } else if (data.status === "entregue") {
+      atualizacao.completed_at = agora;
+    } else if (data.status === "novo" || data.status === "em_preparo") {
+      atualizacao.ready_at = null;
+      atualizacao.dispatched_at = null;
+      atualizacao.completed_at = null;
+    }
+    const { error } = await db.from("orders").update(atualizacao).eq("id", data.orderId);
     if (error) throw new Error("Não foi possível atualizar a etapa do pedido: " + error.message);
     return { ok: true };
   });
@@ -404,10 +421,35 @@ export const createOrder = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => orderSchema.parse(d))
   .handler(async ({ data }) => {
     const db = await admin();
-    const { data: row, error } = await db.from("orders").insert(data).select("id").single();
+    const trackingToken = randomBytes(32).toString("hex");
+    const trackingTokenHash = createHash("sha256").update(trackingToken).digest("hex");
+    const { data: row, error } = await db
+      .from("orders")
+      .insert({ ...data, tracking_token_hash: trackingTokenHash })
+      .select("id")
+      .single();
     if (error || !row) {
       console.error("createOrder", error);
       throw new Error("Não foi possível registrar o pedido. Tente novamente.");
     }
-    return { id: row.id as string };
+    return { id: row.id as string, trackingToken };
+  });
+
+const orderTrackingSchema = z.object({
+  token: z.string().regex(/^[a-f0-9]{64}$/i),
+});
+
+export const getOrderTracking = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => orderTrackingSchema.parse(d))
+  .handler(async ({ data }) => {
+    const tokenHash = createHash("sha256").update(data.token.toLowerCase()).digest("hex");
+    const db = await admin();
+    const { data: order, error } = await db
+      .from("orders")
+      .select("status, order_type, order_mode, scheduled_date, scheduled_time, created_at, ready_at, dispatched_at, completed_at")
+      .eq("tracking_token_hash", tokenHash)
+      .maybeSingle();
+    if (error) throw new Error("Não foi possível consultar o acompanhamento agora.");
+    if (!order) return null;
+    return order;
   });
