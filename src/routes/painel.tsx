@@ -700,7 +700,7 @@ function PainelConteudo({ password }: { password: string }) {
         const quantidade = Math.max(0, Number(item.qty) || 0);
         atual.total += quantidade;
         if (status === "em_preparo") atual.preparando += quantidade;
-        else if (status === "pronto") atual.prontos += quantidade;
+        else if (status === "pronto" || status === "em_entrega") atual.prontos += quantidade;
         else atual.novos += quantidade;
         mapa.set(nome, atual);
       });
@@ -713,7 +713,7 @@ function PainelConteudo({ password }: { password: string }) {
       prioridadeCozinha(b).minutosAberto - prioridadeCozinha(a).minutosAberto)
     .slice(0, 4);
   const totalPedidosBella = pedidosAbaCozinha.length;
-  const pedidosIniciadosBella = pedidosAbaCozinha.filter((p: any) => ["em_preparo", "pronto"].includes(String(p.status ?? "").toLowerCase())).length;
+  const pedidosIniciadosBella = pedidosAbaCozinha.filter((p: any) => ["em_preparo", "pronto", "em_entrega"].includes(String(p.status ?? "").toLowerCase())).length;
   const pedidosProntosBella = pedidosAbaCozinha.filter((p: any) => String(p.status ?? "").toLowerCase() === "pronto").length;
   const progressoPedidosBella = totalPedidosBella ? Math.round((pedidosIniciadosBella / totalPedidosBella) * 100) : 0;
   function montarResumoProducaoBella() {
@@ -724,7 +724,7 @@ function PainelConteudo({ password }: { password: string }) {
     const pedidosPorStatus = {
       novos: pedidosAbaCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").length,
       preparo: pedidosAbaCozinha.filter((p: any) => String(p.status ?? "").toLowerCase() === "em_preparo").length,
-      prontos: pedidosAbaCozinha.filter((p: any) => String(p.status ?? "").toLowerCase() === "pronto").length,
+      prontos: pedidosAbaCozinha.filter((p: any) => ["pronto", "em_entrega"].includes(String(p.status ?? "").toLowerCase())).length,
     };
     return [
       "🧠 *BELLA INTELIGÊNCIA — RESUMO DE PRODUÇÃO*",
