@@ -324,7 +324,7 @@ function PainelConteudo({ password }: { password: string }) {
     queryFn: async () => {
       const hoje = hojeISO();
       await doArchiveUnconfirmedOrders({ data: { password, today: hoje } });
-      return doFetchOrdersReport({ data: { password, startDate: "2000-01-01", endDate: deslocarDiaISO(hoje, 90), dateField: "agendada" } });
+      return doFetchOrdersReport({ data: { password, startDate: "2000-01-01", endDate: "2099-12-31", dateField: "agendada" } });
     },
     enabled: Boolean(password),
     refetchInterval: 10000,
