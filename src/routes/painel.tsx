@@ -316,7 +316,7 @@ function PainelConteudo({ password }: { password: string }) {
   const [telaCozinha, setTelaCozinha] = useState(false);
   const [telaBellaInteligencia, setTelaBellaInteligencia] = useState(false);
   const [cozinhaAberta, setCozinhaAberta] = useState(true);
-  const [colunasCozinhaAbertas, setColunasCozinhaAbertas] = useState<Record<string, boolean>>({ novo: true, em_preparo: true, pronto: true });
+  const [colunasCozinhaAbertas, setColunasCozinhaAbertas] = useState<Record<string, boolean>>({ novo: true, em_preparo: true, pronto: true, entregue: true });
   const [somCozinhaAtivo, setSomCozinhaAtivo] = useState(false);
   const [erroSomCozinha, setErroSomCozinha] = useState("");
   // O banco é a única fonte do marco inicial. O navegador guarda somente uma
@@ -383,6 +383,14 @@ function PainelConteudo({ password }: { password: string }) {
   const pedidosAmanhaCozinha = pedidosCozinha.filter((p: any) => p.scheduled_date === amanhaCozinha);
   const pedidosProximosCozinha = pedidosCozinha.filter((p: any) => String(p.scheduled_date ?? "") > amanhaCozinha).sort((a: any, b: any) => `${a.scheduled_date}T${a.scheduled_time || "23:59"}`.localeCompare(`${b.scheduled_date}T${b.scheduled_time || "23:59"}`));
   const pedidosAbaCozinha = abaCozinha === "hoje" ? pedidosHojeCozinha : abaCozinha === "amanha" ? pedidosAmanhaCozinha : pedidosProximosCozinha;
+  const pedidosFinalizadosAba = pedidosDoNovoControle.filter((p: any) => {
+    if (String(p.status ?? "").toLowerCase() !== "entregue") return false;
+    return abaCozinha === "hoje"
+      ? p.scheduled_date === agoraCozinha.data
+      : abaCozinha === "amanha"
+        ? p.scheduled_date === amanhaCozinha
+        : String(p.scheduled_date ?? "") > amanhaCozinha;
+  }).sort((a: any, b: any) => ordenarPorDataAgendada(a, b));
   function minutosAtrasoAgendado(p: any) {
     if (p.order_mode !== "agendado" || p.scheduled_date !== agoraCozinha.data || !p.scheduled_time) return 0;
     const [h = 0, m = 0] = String(p.scheduled_time).slice(0, 5).split(":").map(Number);
@@ -546,6 +554,7 @@ function PainelConteudo({ password }: { password: string }) {
     { status: "novo" as const, titulo: "Novos pedidos", cor: "#d97706", pedidos: pedidosFilaAba.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").sort((a: any, b: any) => (abaCozinha === "proximos" ? ordenarPorDataAgendada(a, b) : prioridadeCozinha(a).nivel - prioridadeCozinha(b).nivel || String(a.scheduled_time || "").localeCompare(String(b.scheduled_time || ""))) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
     { status: "em_preparo" as const, titulo: "Em preparo", cor: "#2563eb", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "em_preparo").sort((a: any,b: any) => (abaCozinha === "proximos" ? ordenarPorDataAgendada(a, b) : 0) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
     { status: "pronto" as const, titulo: "Prontos para sair", cor: "#16a34a", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "pronto").sort((a: any,b: any) => (abaCozinha === "proximos" ? ordenarPorDataAgendada(a, b) : 0) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
+    { status: "entregue" as const, titulo: "Finalizados", cor: "#15803d", pedidos: pedidosFinalizadosAba },
   ];
 
   const resumoUnidadesBella = (() => {
@@ -1376,7 +1385,7 @@ function PainelConteudo({ password }: { password: string }) {
                           {coluna.status === "novo" ? <button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Iniciar preparo</button> : null}
                           {coluna.status === "em_preparo" ? <button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "pronto")}>Marcar pronto</button> : null}
                           {coluna.status === "pronto" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Voltar</button><button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "entregue")}>✓ Despachar / Concluir</button></> : null}
-                          <button type="button" style={{ ...btnGhost, borderColor: "#dc2626", color: "#dc2626", padding: "7px 9px", fontSize: "0.7rem" }} onClick={() => void cancelarPedidoCozinha(p)}>✕ Cancelar</button>
+                          {coluna.status !== "entregue" ? <button type="button" style={{ ...btnGhost, borderColor: "#dc2626", color: "#dc2626", padding: "7px 9px", fontSize: "0.7rem" }} onClick={() => void cancelarPedidoCozinha(p)}>✕ Cancelar</button> : <span style={{ color: "#15803d", fontWeight: 800, fontSize: "0.72rem" }}>✓ Finalizado</span>}
                         </div>
                       </article>;
                     })}
@@ -1386,41 +1395,17 @@ function PainelConteudo({ password }: { password: string }) {
               ))}
             </div>
             {abaCozinha === "hoje" ? <details style={{ marginTop: 10, border: "1px solid var(--bs-line)", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
-              <summary style={{ cursor: "pointer", fontWeight: 800, color: "var(--bs-muted)" }}>Pedidos anteriores do dia ({pedidosAnterioresHoje.length}) — passaram de 2 horas</summary>
-              <p style={{ ...dica, marginTop: 8 }}>Estes pedidos saíram da fila principal para evitar atrasos esquecidos. Confira o destino antes de dar baixa.</p>
+              <summary style={{ cursor: "pointer", fontWeight: 800, color: "var(--bs-muted)" }}>Arquivados — passaram de 2 horas ({pedidosAnterioresHoje.length})</summary>
+              <p style={{ ...dica, marginTop: 8 }}>Pedidos que ultrapassaram 2 horas do horário agendado e foram retirados da fila principal. Confira o destino antes de dar baixa.</p>
               <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}><button type="button" style={btn} onClick={() => void concluirGrupoCozinha(pedidosAnterioresHoje, "pedidos anteriores do dia")}>✓ Concluir todos ({pedidosAnterioresHoje.length})</button></div>
               <div style={{ display: "grid", gap: 8 }}>{pedidosAnterioresHoje.map((p: any) => <div key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10, display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                 <span><b>#{String(p.id).slice(0,8).toUpperCase()} — {p.customer_name}</b><small style={{ display: "block", color: "var(--bs-muted)" }}>{p.scheduled_time} • {resumoItensPedido(p.items)}</small><small style={{ display: "block", color: "#b45309" }}>Sem baixa — confira o destino</small></span>
                 <button type="button" style={btnGhost} onClick={() => void mudarStatusPedido(p, "entregue")}>Dar baixa</button>
               </div>)}</div>
             </details> : null}
-            {abaCozinha === "hoje" ? <details style={{ marginTop: 10, border: "1px solid #16a34a", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
-              <summary style={{ cursor: "pointer", fontWeight: 800, color: "#15803d" }}>✓ Pedidos finalizados hoje ({pedidosFinalizadosHoje.length})</summary>
-              <p style={{ ...dica, marginTop: 8 }}>Pedidos que receberam baixa. Permanecem registrados no histórico e não voltam para a fila de produção.</p>
-              <div style={{ display: "grid", gap: 8 }}>{pedidosFinalizadosHoje.map((p: any) => <div key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10 }}>
-                <b>#{String(p.id).slice(0,8).toUpperCase()} — {p.customer_name}</b>
-                <small style={{ display: "block", color: "var(--bs-muted)" }}>{p.scheduled_time || "Horário não informado"} • {resumoItensPedido(p.items)}</small>
-                <small style={{ display: "block", color: "#15803d" }}>Finalizado / baixa registrada</small>
-              </div>)}</div>
-            </details> : null}
-            {abaCozinha === "hoje" ? <details style={{ marginTop: 10, border: "1px solid #d97706", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
-              <summary style={{ cursor: "pointer", fontWeight: 800, color: "#b45309" }}>Pedidos que serão arquivados ({pedidosParaArquivar.length})</summary>
-              <p style={{ ...dica, marginTop: 8 }}>Pedidos de datas anteriores ainda sem baixa. Na virada do dia serão movidos para “Sem baixa — destino não confirmado”, sem marcar como entregues.</p>
-              <div style={{ display: "grid", gap: 8 }}>{pedidosParaArquivar.slice(0,100).map((p: any) => <div key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10 }}>
-                <b>#{String(p.id).slice(0,8).toUpperCase()} — {p.customer_name}</b>
-                <small style={{ display: "block", color: "var(--bs-muted)" }}>{p.scheduled_date ? new Date(`${p.scheduled_date}T12:00:00`).toLocaleDateString("pt-BR") : "Data não informada"} • {resumoItensPedido(p.items)}</small>
-                <small style={{ display: "block", color: "#b45309" }}>Aguardando arquivamento — ainda sem baixa</small>
-              </div>)}</div>
-            </details> : null}
-            {abaCozinha === "hoje" ? <details style={{ marginTop: 10, border: "1px solid #d97706", borderRadius: 12, padding: 10, background: "var(--bs-surface-soft)" }}>
-              <summary style={{ cursor: "pointer", fontWeight: 800, color: "#b45309" }}>Arquivo — sem baixa / destino não confirmado ({pedidosArquivoSemBaixa.length})</summary>
-              <p style={{ ...dica, marginTop: 8 }}>Pedidos de dias anteriores que não tiveram baixa. Eles não entram na produção de hoje e não são considerados entregues.</p>
-              <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}><button type="button" style={btn} onClick={() => void concluirGrupoCozinha(pedidosArquivoSemBaixa, "pedidos arquivados sem baixa")}>Concluir selecionados ({pedidosArquivoSemBaixa.length})</button></div>
-              <div style={{ display: "grid", gap: 8 }}>{pedidosArquivoSemBaixa.slice(0,100).map((p: any) => <div key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10, display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                <span><b>#{String(p.id).slice(0,8).toUpperCase()} — {p.customer_name}</b><small style={{ display: "block", color: "var(--bs-muted)" }}>{p.scheduled_date ? new Date(`${p.scheduled_date}T12:00:00`).toLocaleDateString("pt-BR") : "Data não informada"} • {resumoItensPedido(p.items)}</small><small style={{ display: "block", color: "#b45309" }}>Sem baixa — destino não confirmado</small></span>
-                <button type="button" style={btnGhost} onClick={() => void mudarStatusPedido(p, "entregue")}>Dar baixa</button>
-              </div>)}</div>
-            </details> : null}
+            
+            
+            
             {carregandoCozinha ? <p style={{ ...dica, marginTop: 8 }}>Carregando pedidos...</p> : null}
           </div> : null}
         </section>
