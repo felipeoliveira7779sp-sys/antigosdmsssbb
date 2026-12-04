@@ -487,6 +487,15 @@ function PainelConteudo({ password }: { password: string }) {
       flash(status === "em_preparo" ? "Pedido enviado para preparo." : status === "pronto" ? "Pedido marcado como pronto." : status === "entregue" ? "Pedido concluído e retirado da fila da cozinha." : "Pedido voltou para novos.");
     } catch (e) { flash(explicarErro(e), true); }
   }
+  async function cancelarPedidoCozinha(pedido: any) {
+    const identificacao = String(pedido.id).slice(0, 8).toUpperCase();
+    if (!confirm(`Cancelar o pedido #${identificacao} de ${pedido.customer_name || "cliente"}? Ele será retirado da cozinha, mas continuará salvo no histórico do Supabase.`)) return;
+    try {
+      await doCancelOrderFromReport({ data: { password, orderId: String(pedido.id) } });
+      await Promise.all([atualizarCozinha(), atualizarRelatorio()]);
+      flash("Pedido cancelado e retirado da cozinha.");
+    } catch (e) { flash(explicarErro(e), true); }
+  }
   async function concluirGrupoCozinha(pedidos: any[], descricao: string) {
     if (!pedidos.length) return;
     if (!confirm(`Dar baixa em ${pedidos.length} pedido(s) de ${descricao} como concluídos? Essa ação retira os pedidos da fila.`)) return;
@@ -1097,6 +1106,7 @@ function PainelConteudo({ password }: { password: string }) {
                           {coluna.status === "novo" ? <button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Iniciar preparo</button> : null}
                           {coluna.status === "em_preparo" ? <button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "pronto")}>Marcar pronto</button> : null}
                           {coluna.status === "pronto" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Voltar</button><button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "entregue")}>✓ Despachar / Concluir</button></> : null}
+                          <button type="button" style={{ ...btnGhost, borderColor: "#dc2626", color: "#dc2626", padding: "7px 9px", fontSize: "0.7rem" }} onClick={() => void cancelarPedidoCozinha(p)}>✕ Cancelar</button>
                         </div>
                       </article>;
                     })}
