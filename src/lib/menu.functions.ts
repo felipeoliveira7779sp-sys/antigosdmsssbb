@@ -284,6 +284,25 @@ const orderSchema = z.object({
 });
 
 
+const kitchenControlStartSchema = z.object({
+  password: z.string(),
+  candidateStart: z.string().datetime().nullable(),
+});
+
+// Retorna um único marco inicial para todos os aparelhos. Se houver um marco
+// legado salvo em algum navegador, mantém sempre o mais antigo para não ocultar pedidos.
+export const getKitchenControlStart = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => kitchenControlStartSchema.parse(d))
+  .handler(async ({ data }) => {
+    checkPassword(data.password);
+    const db = await admin();
+    const { data: startedAt, error } = await db.rpc("get_or_init_kitchen_control_start", {
+      p_candidate_start: data.candidateStart,
+    });
+    if (error) throw new Error("Não foi possível sincronizar o início da cozinha: " + error.message);
+    return { startedAt: String(startedAt) };
+  });
+
 const ordersReportSchema = z.object({
   password: z.string(),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
