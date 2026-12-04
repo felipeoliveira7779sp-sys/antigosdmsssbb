@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PainelRouteImport } from './routes/painel'
 import { Route as AcompanharTokenRouteImport } from './routes/acompanhar.$token'
+import { Route as HistoricoRouteImport } from './routes/historico'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -21,6 +22,11 @@ const IndexRoute = IndexRouteImport.update({
 const PainelRoute = PainelRouteImport.update({
   id: '/painel',
   path: '/painel',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HistoricoRoute = HistoricoRouteImport.update({
+  id: '/historico',
+  path: '/historico',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AcompanharTokenRoute = AcompanharTokenRouteImport.update({
@@ -33,6 +39,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/painel': typeof PainelRoute
   '/acompanhar/$token': typeof AcompanharTokenRoute
+  '/historico': typeof HistoricoRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -47,16 +54,17 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/painel' | '/acompanhar/$token'
+  fullPaths: '/' | '/painel' | '/acompanhar/$token' | '/historico'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/painel' | '/acompanhar/$token'
-  id: '__root__' | '/' | '/painel' | '/acompanhar/$token'
+  to: '/' | '/painel' | '/acompanhar/$token' | '/historico'
+  id: '__root__' | '/' | '/painel' | '/acompanhar/$token' | '/historico'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   PainelRoute: typeof PainelRoute
   AcompanharTokenRoute: typeof AcompanharTokenRoute
+  HistoricoRoute: typeof HistoricoRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -75,6 +83,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PainelRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/historico': {
+      id: '/historico'
+      path: '/historico'
+      fullPath: '/historico'
+      preLoaderRoute: typeof HistoricoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/acompanhar/$token': {
       id: '/acompanhar/$token'
       path: '/acompanhar/$token'
@@ -89,6 +104,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   PainelRoute: PainelRoute,
   AcompanharTokenRoute: AcompanharTokenRoute,
+  HistoricoRoute: HistoricoRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
