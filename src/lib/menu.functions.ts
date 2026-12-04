@@ -253,6 +253,9 @@ const orderItemSchema = z.object({
   qty: z.number().int().min(1),
   unitPrice: z.number().nonnegative(),
   sizeLabel: z.string().optional().default(""),
+  // Quantidade real de unidades por embalagem, preservada no pedido para a cozinha.
+  // Opcional para manter compatibilidade com pedidos antigos e integrações anteriores.
+  unitsPerPackage: z.number().int().min(0).max(10000).optional().default(0),
   // O cardápio novo envia arrays; string permanece aceita para pedidos antigos.
   flavors: z.union([z.array(z.string()), z.string()]).optional().default([]),
   singleFlavor: z.string().optional().default(""),
