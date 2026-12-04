@@ -533,28 +533,71 @@ function PainelConteudo({ password }: { password: string }) {
   }
   function enviarPedidoMotoboyWhatsApp(pedido: any) {
     const identificacao = String(pedido.id).slice(0, 8).toUpperCase();
-    const endereco = [pedido.address, pedido.cep ? `CEP: ${pedido.cep}` : ""].filter(Boolean).join(" — ");
-    const localizacao = endereco
-      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(endereco + ", Rio Branco - AC")}`
+    const dataAgendada = pedido.scheduled_date
+      ? pedido.scheduled_date.split("-").reverse().join("/")
+      : "";
+    const horario = pedido.scheduled_time || "";
+    const agendamento = pedido.order_mode === "agendado" && dataAgendada
+      ? `🗓️ *Agendado para:* ${dataAgendada} às ${horario || "horário não informado"}`
+      : "⏱️ *Entrega:* assim que possível";
+    const tipoEntrega = pedido.order_type === "entrega";
+    const enderecoBase = String(pedido.address || "").trim();
+    const bairro = String(pedido.neighborhood || pedido.bairro || "").trim();
+    const cep = String(pedido.cep || "").trim();
+    const enderecoCompleto = [enderecoBase, bairro && !enderecoBase.toLowerCase().includes(bairro.toLowerCase()) ? bairro : ""]
+      .filter(Boolean).join(" — ");
+    const enderecoComCep = [enderecoCompleto, cep ? `CEP: ${cep}` : ""].filter(Boolean).join(" | ");
+    const localizacao = tipoEntrega && enderecoCompleto
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(enderecoCompleto + (cep ? ", " + cep : "") + ", Rio Branco - AC")}`
       : "";
     const itens = (Array.isArray(pedido.items) ? pedido.items : [])
       .map((item: any) => {
         const sabores = Array.isArray(item.flavors) ? item.flavors.join(", ") : String(item.flavors || "");
-        return `• ${item.qty}x ${item.name}${item.sizeLabel ? ` — ${item.sizeLabel}` : ""}${sabores ? ` (${sabores})` : ""}${item.obs ? ` | Obs.: ${item.obs}` : ""}`;
+        const saborUnico = item.singleFlavor ? String(item.singleFlavor) : "";
+        const escolhas = item.choices && typeof item.choices === "object"
+          ? Object.entries(item.choices).map(([titulo, valor]) => `${titulo}: ${String(valor)}`).join(", ")
+          : "";
+        const detalhes = [sabores, saborUnico, escolhas].filter(Boolean).join(", ");
+        return `• ${item.qty}x ${item.name}${item.sizeLabel ? ` — ${item.sizeLabel}` : ""}${detalhes ? ` (${detalhes})` : ""}${item.obs ? `\n   📝 Obs.: ${item.obs}` : ""}`;
       })
       .join("\n");
+    const subtotal = Number(pedido.subtotal || 0);
+    const frete = Number(pedido.delivery_fee || 0);
+    const adicional = Number(pedido.surcharge || 0);
+    const total = Number(pedido.total || 0);
+    const pagamento = textoPagamento(pedido.payment_method);
     const mensagem = [
-      `🚚 *ENTREGA — BELLA SALGADINHOS*`,
-      `*Pedido:* #${identificacao}`,
-      `*Cliente:* ${pedido.customer_name || "Não informado"}`,
-      `*Telefone:* ${pedido.customer_phone || "Não informado"}`,
-      `*Endereço:* ${endereco || "Não informado"}`,
-      pedido.scheduled_date ? `*Agendamento:* ${pedido.scheduled_date.split("-").reverse().join("/")} às ${pedido.scheduled_time || "horário não informado"}` : "",
-      `*Itens:*\n${itens || "Não informados"}`,
-      localizacao ? `📍 *Localização no Google Maps:* ${localizacao}` : "📍 Localização não informada no pedido.",
+      "🚚 *ENTREGA — BELLA SALGADINHOS*",
+      `🧾 *Pedido:* #${identificacao}`,
+      "",
+      "👤 *DADOS DO CLIENTE*",
+      `• *Nome:* ${pedido.customer_name || "Não informado"}`,
+      `• *Telefone:* ${pedido.customer_phone || "Não informado"}`,
+      "",
+      "📍 *ENDEREÇO DE ENTREGA*",
+      `• ${enderecoComCep || "Endereço não informado"}`,
+      localizacao ? `🗺️ *Abrir rota no Google Maps:* ${localizacao}` : "🗺️ Localização não informada no pedido.",
+      tipoEntrega && pedido.distance_km != null
+        ? `📏 *Distância da loja:* aproximadamente ${Number(pedido.distance_km).toLocaleString("pt-BR")} km${pedido.distance_estimated ? " (estimada)" : ""}`
+        : "",
+      "",
+      "🗓️ *HORÁRIO*",
+      agendamento,
+      "",
+      "🛍️ *ITENS DO PEDIDO*",
+      itens || "• Itens não informados",
+      "",
+      "💳 *PAGAMENTO E VALORES*",
+      `• *Forma de pagamento:* ${pagamento}`,
+      pedido.change_for ? `• *Troco para:* ${pedido.change_for}` : "",
+      `• *Subtotal:* ${money(subtotal)}`,
+      tipoEntrega ? `• *Taxa de entrega:* ${money(frete)}` : "",
+      adicional > 0 ? `• *Taxa adicional:* ${money(adicional)}` : "",
+      `💰 *TOTAL DO PEDIDO: ${money(total)}*`,
+      "",
+      "🙏 Obrigado por realizar a entrega! Em caso de dúvida sobre o endereço ou cliente, entre em contato com a loja.",
     ].filter(Boolean).join("\n");
-    const url = `https://wa.me/?text=${encodeURIComponent(mensagem)}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+    window.open(`https://wa.me/?text=${encodeURIComponent(mensagem)}`, "_blank", "noopener,noreferrer");
   }
   async function registrarDestinoPedidoAtrasado(pedido: any) {
     const escolha = window.prompt(
@@ -1185,9 +1228,9 @@ function PainelConteudo({ password }: { password: string }) {
             <div style={{ maxWidth: 1240, margin: "0 auto" }}>
               <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 24 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 13 }}>
-                  <div style={{ width: 48, height: 48, borderRadius: 15, display: "grid", placeItems: "center", background: "linear-gradient(135deg,#f97316,#ea580c)", color: "white", fontSize: 23, boxShadow: "0 8px 22px #f9731638" }}>✦</div>
+                  <div style={{ width: 48, height: 48, borderRadius: 15, display: "grid", placeItems: "center", background: "linear-gradient(135deg,#bd8768,#a96f52)", color: "white", fontSize: 23, boxShadow: "0 8px 22px #bd876838" }}>✦</div>
                   <div>
-                    <div style={{ fontSize: 11, letterSpacing: 2, fontWeight: 900, color: "#ea580c" }}>BELLA • CENTRAL INTELIGENTE</div>
+                    <div style={{ fontSize: 11, letterSpacing: 2, fontWeight: 900, color: "#a96f52" }}>BELLA • CENTRAL INTELIGENTE</div>
                     <h1 style={{ fontSize: "clamp(1.45rem, 4vw, 2rem)", lineHeight: 1.1, margin: "4px 0", fontWeight: 900, color: "#172033" }}>Bella Inteligência</h1>
                     <p style={{ margin: 0, color: "#64748b", fontSize: 13 }}>Sua operação em um só lugar. Dados atualizados automaticamente.</p>
                   </div>
@@ -1210,7 +1253,7 @@ function PainelConteudo({ password }: { password: string }) {
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12, marginBottom: 16 }}>
                 {[
                   { label: "Pedidos no período", value: totalPedidosBella, note: "Pedidos ativos", icon: "▤", color: "#2563eb", bg: "#eff6ff" },
-                  { label: "Aguardando início", value: pedidosAbaCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").length, note: "Precisam entrar na produção", icon: "◷", color: "#d97706", bg: "#fff7ed" },
+                  { label: "Aguardando início", value: pedidosAbaCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").length, note: "Precisam entrar na produção", icon: "◷", color: "#d97706", bg: "#f6f1ec" },
                   { label: "Em produção / prontos", value: pedidosIniciadosBella, note: pedidosProntosBella + " já estão prontos", icon: "✓", color: "#059669", bg: "#ecfdf5" },
                 ].map((kpi) => <article key={kpi.label} style={{ background: "white", border: "1px solid #e5eaf1", borderRadius: 18, padding: 18, boxShadow: "0 5px 18px #17203308" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -1225,10 +1268,10 @@ function PainelConteudo({ password }: { password: string }) {
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,320px),1fr))", gap: 14, alignItems: "start" }}>
                 <section style={{ background: "white", border: "1px solid #e5eaf1", borderRadius: 18, padding: "clamp(15px,2.5vw,22px)", boxShadow: "0 5px 18px #17203308" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", gap: 10 }}>
-                    <div><div style={{ fontSize: 11, letterSpacing: 1, color: "#ea580c", fontWeight: 900 }}>PLANEJAMENTO</div><h2 style={{ fontSize: 18, margin: "5px 0", color: "#172033" }}>Lista inteligente de produção</h2><p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>Quantidades agrupadas a partir dos pedidos reais.</p></div>
+                    <div><div style={{ fontSize: 11, letterSpacing: 1, color: "#a96f52", fontWeight: 900 }}>PLANEJAMENTO</div><h2 style={{ fontSize: 18, margin: "5px 0", color: "#172033" }}>Lista inteligente de produção</h2><p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>Quantidades agrupadas a partir dos pedidos reais.</p></div>
                     <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap", justifyContent: "end" }}>
-                      <span style={{ borderRadius: 20, padding: "6px 9px", background: "#fff7ed", color: "#c2410c", fontSize: 11, fontWeight: 900 }}>{resumoBellaInteligencia.length} produtos</span>
-                      <button type="button" onClick={copiarResumoProducaoBella} style={{ border: "1px solid #fed7aa", borderRadius: 9, background: "#fff7ed", color: "#c2410c", padding: "7px 10px", fontSize: 11, fontWeight: 900, cursor: "pointer" }}>Copiar resumo ↗</button>
+                      <span style={{ borderRadius: 20, padding: "6px 9px", background: "#f6f1ec", color: "#95634b", fontSize: 11, fontWeight: 900 }}>{resumoBellaInteligencia.length} produtos</span>
+                      <button type="button" onClick={copiarResumoProducaoBella} style={{ border: "1px solid #e7d9cf", borderRadius: 9, background: "#f6f1ec", color: "#95634b", padding: "7px 10px", fontSize: 11, fontWeight: 900, cursor: "pointer" }}>Copiar resumo ↗</button>
                     </div>
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto auto auto", gap: 8, padding: "13px 0 8px", borderBottom: "1px solid #edf0f5", color: "#94a3b8", fontSize: 10, fontWeight: 900, textTransform: "uppercase" }}>
@@ -1267,7 +1310,7 @@ function PainelConteudo({ password }: { password: string }) {
                   </section>
 
                   <section style={{ background: "white", border: "1px solid #e5eaf1", borderRadius: 18, padding: 18, boxShadow: "0 5px 18px #17203308" }}>
-                    <div style={{ color: "#ea580c", fontSize: 11, letterSpacing: 1, fontWeight: 900 }}>ATENÇÃO DA COZINHA</div>
+                    <div style={{ color: "#a96f52", fontSize: 11, letterSpacing: 1, fontWeight: 900 }}>ATENÇÃO DA COZINHA</div>
                     <h2 style={{ fontSize: 17, margin: "5px 0 12px", color: "#172033" }}>Próximos da prioridade</h2>
                     {pedidosPrioritariosBella.length ? pedidosPrioritariosBella.map((p: any) => {
                       const prioridade = prioridadeCozinha(p);
@@ -1276,7 +1319,7 @@ function PainelConteudo({ password }: { password: string }) {
                         <div style={{ color: "#64748b", fontSize: 11, marginTop: 4 }}>{prioridade.texto} {p.scheduled_time ? "• " + p.scheduled_time : ""}</div>
                       </div>;
                     }) : <p style={{ color: "#94a3b8", fontSize: 12, margin: 0 }}>Nenhum pedido novo aguardando início.</p>}
-                    <button type="button" onClick={() => { setTelaBellaInteligencia(false); setCozinhaAberta(true); }} style={{ width: "100%", marginTop: 12, border: 0, borderRadius: 11, background: "#fff1e8", color: "#c2410c", padding: 11, fontWeight: 900, cursor: "pointer" }}>Abrir painel da cozinha →</button>
+                    <button type="button" onClick={() => { setTelaBellaInteligencia(false); setCozinhaAberta(true); }} style={{ width: "100%", marginTop: 12, border: 0, borderRadius: 11, background: "#f1e9e3", color: "#95634b", padding: 11, fontWeight: 900, cursor: "pointer" }}>Abrir painel da cozinha →</button>
                   </section>
                 </div>
               </div>
@@ -1285,12 +1328,12 @@ function PainelConteudo({ password }: { password: string }) {
           </div>
         ) : null}
 
-        <div style={{ marginBottom: 16, borderRadius: 18, padding: "18px 20px", background: "linear-gradient(110deg,#fff7ed,#fff 68%)", border: "1px solid #fed7aa", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+        <div style={{ marginBottom: 16, borderRadius: 18, padding: "18px 20px", background: "linear-gradient(110deg,#f6f1ec,#fff 68%)", border: "1px solid #e7d9cf", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{ width: 42, height: 42, borderRadius: 13, display: "grid", placeItems: "center", background: "#f97316", color: "white", fontSize: 20 }}>✦</div>
-            <div><div style={{ fontSize: 11, color: "#c2410c", letterSpacing: 1.4, fontWeight: 900 }}>NOVA CENTRAL</div><div style={{ fontSize: 17, fontWeight: 900, color: "#172033" }}>Bella Inteligência</div><div style={{ fontSize: 12, color: "#64748b" }}>Produção, prioridades e visão geral em tempo real.</div></div>
+            <div style={{ width: 42, height: 42, borderRadius: 13, display: "grid", placeItems: "center", background: "#bd8768", color: "white", fontSize: 20 }}>✦</div>
+            <div><div style={{ fontSize: 11, color: "#95634b", letterSpacing: 1.4, fontWeight: 900 }}>NOVA CENTRAL</div><div style={{ fontSize: 17, fontWeight: 900, color: "#172033" }}>Bella Inteligência</div><div style={{ fontSize: 12, color: "#64748b" }}>Produção, prioridades e visão geral em tempo real.</div></div>
           </div>
-          <button type="button" onClick={() => setTelaBellaInteligencia(true)} style={{ ...btn, background: "#ea580c", borderColor: "#ea580c", padding: "12px 18px" }}>Abrir Bella Inteligência ↗</button>
+          <button type="button" onClick={() => setTelaBellaInteligencia(true)} style={{ ...btn, background: "#a96f52", borderColor: "#a96f52", padding: "12px 18px" }}>Abrir Bella Inteligência ↗</button>
         </div>
 
         {/* ---------- Ajustes rápidos ---------- */}
