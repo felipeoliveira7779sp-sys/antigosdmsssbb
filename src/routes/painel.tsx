@@ -531,6 +531,31 @@ function PainelConteudo({ password }: { password: string }) {
       flash(status === "em_preparo" ? "Pedido enviado para preparo." : status === "pronto" ? "Pedido marcado como pronto." : status === "entregue" ? "Pedido concluído e retirado da fila da cozinha." : "Pedido voltou para novos.");
     } catch (e) { flash(explicarErro(e), true); }
   }
+  function enviarPedidoMotoboyWhatsApp(pedido: any) {
+    const identificacao = String(pedido.id).slice(0, 8).toUpperCase();
+    const endereco = [pedido.address, pedido.cep ? `CEP: ${pedido.cep}` : ""].filter(Boolean).join(" — ");
+    const localizacao = endereco
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(endereco + ", Rio Branco - AC")}`
+      : "";
+    const itens = (Array.isArray(pedido.items) ? pedido.items : [])
+      .map((item: any) => {
+        const sabores = Array.isArray(item.flavors) ? item.flavors.join(", ") : String(item.flavors || "");
+        return `• ${item.qty}x ${item.name}${item.sizeLabel ? ` — ${item.sizeLabel}` : ""}${sabores ? ` (${sabores})` : ""}${item.obs ? ` | Obs.: ${item.obs}` : ""}`;
+      })
+      .join("\\n");
+    const mensagem = [
+      `🚚 *ENTREGA — BELLA SALGADINHOS*`,
+      `*Pedido:* #${identificacao}`,
+      `*Cliente:* ${pedido.customer_name || "Não informado"}`,
+      `*Telefone:* ${pedido.customer_phone || "Não informado"}`,
+      `*Endereço:* ${endereco || "Não informado"}`,
+      pedido.scheduled_date ? `*Agendamento:* ${pedido.scheduled_date.split("-").reverse().join("/")} às ${pedido.scheduled_time || "horário não informado"}` : "",
+      `*Itens:*\\n${itens || "Não informados"}`,
+      localizacao ? `📍 *Localização no Google Maps:* ${localizacao}` : "📍 Localização não informada no pedido.",
+    ].filter(Boolean).join("\\n");
+    const url = `https://wa.me/?text=${encodeURIComponent(mensagem)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
   async function cancelarPedidoCozinha(pedido: any) {
     const identificacao = String(pedido.id).slice(0, 8).toUpperCase();
     if (!confirm(`Cancelar o pedido #${identificacao} de ${pedido.customer_name || "cliente"}? Ele será retirado da cozinha, mas continuará salvo no histórico do Supabase.`)) return;
@@ -1384,8 +1409,8 @@ function PainelConteudo({ password }: { password: string }) {
                         </div>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 9 }}>
                           {coluna.status === "novo" ? <button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Iniciar preparo</button> : null}
-                          {coluna.status === "em_preparo" ? <button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "pronto")}>Marcar pronto</button> : null}
-                          {coluna.status === "pronto" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Voltar</button><button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "entregue")}>✓ Despachar / Concluir</button></> : null}
+                          {coluna.status === "em_preparo" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "novo")}>← Voltar para novos</button><button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "pronto")}>Marcar pronto</button></> : null}
+                          {coluna.status === "pronto" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>← Voltar para preparo</button><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem", borderColor: "#16a34a", color: "#15803d" }} onClick={() => enviarPedidoMotoboyWhatsApp(p)}>Enviar ao motoboy pelo WhatsApp</button><button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "entregue")}>✓ Despachar / Concluir</button></> : null}
                           {coluna.status !== "entregue" ? <button type="button" style={{ ...btnGhost, borderColor: "#dc2626", color: "#dc2626", padding: "7px 9px", fontSize: "0.7rem" }} onClick={() => void cancelarPedidoCozinha(p)}>✕ Cancelar</button> : <span style={{ color: "#15803d", fontWeight: 800, fontSize: "0.72rem" }}>✓ Finalizado</span>}
                         </div>
                       </article>;
