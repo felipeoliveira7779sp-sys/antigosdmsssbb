@@ -328,10 +328,35 @@ export const fetchOrdersReport = createServerFn({ method: "POST" })
   });
 
 
+const archiveUnconfirmedOrdersSchema = z.object({
+  password: z.string(),
+  today: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+});
+
+export const archiveUnconfirmedOrders = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => archiveUnconfirmedOrdersSchema.parse(d))
+  .handler(async ({ data }) => {
+    checkPassword(data.password);
+    const db = await admin();
+    const { data: pendentes, error: selectError } = await db
+      .from("orders")
+      .select("id")
+      .lt("scheduled_date", data.today)
+      .not("status", "in", '("entregue","cancelado","sem_baixa")')
+      .limit(5000);
+    if (selectError) throw new Error("Não foi possível arquivar pedidos antigos: " + selectError.message);
+    const ids = (pendentes ?? []).map((p: { id: string }) => p.id);
+    if (ids.length) {
+      const { error } = await db.from("orders").update({ status: "sem_baixa" }).in("id", ids);
+      if (error) throw new Error("Não foi possível arquivar pedidos antigos: " + error.message);
+    }
+    return { archived: ids.length };
+  });
+
 const updateOrderStatusSchema = z.object({
   password: z.string(),
   orderId: z.string().uuid(),
-  status: z.enum(["novo", "em_preparo", "pronto", "entregue"]),
+  status: z.enum(["novo", "em_preparo", "pronto", "entregue", "sem_baixa"]),
 });
 
 export const updateOrderStatus = createServerFn({ method: "POST" })
