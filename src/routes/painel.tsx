@@ -316,6 +316,9 @@ function PainelConteudo({ password }: { password: string }) {
   const [colunasCozinhaAbertas, setColunasCozinhaAbertas] = useState<Record<string, boolean>>({ novo: true, em_preparo: true, pronto: true });
   const [somCozinhaAtivo, setSomCozinhaAtivo] = useState(false);
   const idsPedidosCozinhaRef = useRef<Set<string> | null>(null);
+  const doUpdateOrderStatus = useServerFn(updateOrderStatus);
+  const doArchiveUnconfirmedOrders = useServerFn(archiveUnconfirmedOrders);
+  const [abaCozinha, setAbaCozinha] = useState<"hoje" | "futuras">("hoje");
   const { data: pedidosCozinhaData, isLoading: carregandoCozinha, refetch: atualizarCozinha } = useQuery({
     queryKey: ["kitchen-orders", password, hojeISO()],
     queryFn: async () => {
@@ -327,9 +330,6 @@ function PainelConteudo({ password }: { password: string }) {
     refetchInterval: 10000,
     refetchIntervalInBackground: true,
   });
-  const doUpdateOrderStatus = useServerFn(updateOrderStatus);
-  const doArchiveUnconfirmedOrders = useServerFn(archiveUnconfirmedOrders);
-  const [abaCozinha, setAbaCozinha] = useState<"hoje" | "futuras">("hoje");
   const todosPedidosCozinha = pedidosCozinhaData?.orders ?? [];
   const pedidosArquivoSemBaixa = todosPedidosCozinha.filter((p: any) => String(p.status ?? "").toLowerCase() === "sem_baixa");
   const pedidosCozinha = todosPedidosCozinha.filter((p: any) => {
