@@ -50,7 +50,7 @@ let placesToken: unknown = null;
 
 async function obterChaveGoogleMaps(): Promise<string> {
   // Mantém compatibilidade com ambientes locais que já usam a variável Vite.
-  const chaveLocal = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim();
+  const chaveLocal = import.meta.env["VITE_GOOGLE_MAPS_API_KEY"]?.trim();
   if (chaveLocal) return chaveLocal;
 
   // No Lovable, a chave é cadastrada como GOOGLE_MAPS_API_KEY em Project Settings → Secrets.
@@ -93,7 +93,7 @@ async function carregarMaps(): Promise<MapsNamespace> {
         };
 
         const script = document.createElement("script");
-        script.dataset.bellaGoogleMaps = "true";
+        script.dataset["bellaGoogleMaps"] = "true";
         script.async = true;
         script.defer = true;
         const params = new URLSearchParams({
@@ -203,7 +203,7 @@ export async function detalharPredicaoGoogle(prediction: unknown) {
   placesToken = null;
   return dadosDaGeocodificacao({
     address_components: place.addressComponents ?? [],
-    geometry: place.location ? { location: place.location } : undefined,
+    ...(place.location ? { geometry: { location: place.location } } : {}),
   });
 }
 

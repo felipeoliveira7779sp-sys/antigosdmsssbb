@@ -311,7 +311,7 @@ const ordersReportSchema = z.object({
 });
 
 function nextDateISO(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
+  const [year = 0, month = 1, day = 1] = value.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day + 1));
   return date.toISOString().slice(0, 10);
 }

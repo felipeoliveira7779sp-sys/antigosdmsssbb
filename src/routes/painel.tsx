@@ -28,6 +28,7 @@ import {
   uploadImage,
 } from "@/lib/menu.functions";
 import { buscarCep, limparCep, resolverCoordenadas } from "@/lib/frete";
+import { filtrarPedidosPorControleCozinha } from "@/lib/cozinha";
 
 export const Route = createFileRoute("/painel")({
   head: () => ({
@@ -101,7 +102,7 @@ function hojeISO() {
   return `${valor("year")}-${valor("month")}-${valor("day")}`;
 }
 function deslocarDiaISO(base: string, dias: number) {
-  const [ano, mes, dia] = base.split("-").map(Number);
+  const [ano = 0, mes = 1, dia = 1] = base.split("-").map(Number);
   const data = new Date(ano, mes - 1, dia + dias);
   return `${data.getFullYear()}-${String(data.getMonth()+1).padStart(2,"0")}-${String(data.getDate()).padStart(2,"0")}`;
 }
@@ -316,23 +317,28 @@ function PainelConteudo({ password }: { password: string }) {
   const [cozinhaAberta, setCozinhaAberta] = useState(true);
   const [colunasCozinhaAbertas, setColunasCozinhaAbertas] = useState<Record<string, boolean>>({ novo: true, em_preparo: true, pronto: true });
   const [somCozinhaAtivo, setSomCozinhaAtivo] = useState(false);
-  // Marco inicial compartilhado no Supabase. O valor legado do navegador é enviado
-  // uma vez/por atualização para preservar o primeiro início definido na cozinha.
+  const [erroSomCozinha, setErroSomCozinha] = useState("");
+  // O banco é a única fonte do marco inicial. O navegador guarda somente uma
+  // cópia para leitura e nunca envia uma data própria que possa alterá-lo.
   const doGetKitchenControlStart = useServerFn(getKitchenControlStart);
-  const { data: inicioControleCozinha } = useQuery({
+  const {
+    data: inicioControleCozinha,
+    isError: erroSincronizacaoCozinha,
+    error: detalheErroSincronizacaoCozinha,
+    refetch: sincronizarInicioCozinha,
+  } = useQuery({
     queryKey: ["kitchen-control-start", password],
     queryFn: async () => {
-      const chave = "bella_cozinha_inicio_controle_v1";
-      const inicioLegado = window.localStorage.getItem(chave);
-      const resultado = await doGetKitchenControlStart({ data: { password, candidateStart: inicioLegado } });
-      if (resultado?.startedAt) window.localStorage.setItem(chave, resultado.startedAt);
+      const resultado = await doGetKitchenControlStart({ data: { password, candidateStart: null } });
+      if (resultado?.startedAt) window.localStorage.setItem("bella_cozinha_inicio_controle_v1", resultado.startedAt);
       return resultado.startedAt;
     },
     enabled: Boolean(password),
     refetchInterval: 10000,
   });
   const idsPedidosCozinhaRef = useRef<Set<string> | null>(null);
-  const audioCozinhaRef = useRef<any>(null);
+  const marcoMonitoramentoSomRef = useRef<string | null>(null);
+  const audioCozinhaRef = useRef<AudioContext | null>(null);
   const doUpdateOrderStatus = useServerFn(updateOrderStatus);
   const doArchiveUnconfirmedOrders = useServerFn(archiveUnconfirmedOrders);
   const [abaCozinha, setAbaCozinha] = useState<"hoje" | "amanha" | "proximos">("hoje");
@@ -344,15 +350,6 @@ function PainelConteudo({ password }: { password: string }) {
     refetchIntervalInBackground: true,
   });
   const todosPedidosCozinha = pedidosCozinhaData?.orders ?? [];
-  // Pedidos anteriores ao início do novo controle continuam nos relatórios, mas não poluem a cozinha.
-  const pedidosDoNovoControle = inicioControleCozinha
-    ? todosPedidosCozinha.filter((p: any) => p.created_at && new Date(p.created_at).getTime() >= new Date(inicioControleCozinha).getTime())
-    : [];
-  const pedidosArquivoSemBaixa = pedidosDoNovoControle.filter((p: any) => String(p.status ?? "").toLowerCase() === "sem_baixa");
-  const pedidosCozinha = pedidosDoNovoControle.filter((p: any) => {
-    const status = String(p.status ?? "novo").toLowerCase();
-    return status !== "cancelado" && status !== "entregue" && status !== "sem_baixa";
-  });
   const agoraCozinha = (() => {
     const partes = new Intl.DateTimeFormat("en-CA", {
       timeZone: "America/Rio_Branco", year: "numeric", month: "2-digit", day: "2-digit",
@@ -362,14 +359,25 @@ function PainelConteudo({ password }: { password: string }) {
     return { data: `${valor("year")}-${valor("month")}-${valor("day")}`, hora: `${valor("hour")}:${valor("minute")}` };
   })();
   const amanhaCozinha = deslocarDiaISO(agoraCozinha.data, 1);
+  // O marco limita hoje e dias passados. Encomendas futuras sempre ficam visíveis.
+  const pedidosDoNovoControle = filtrarPedidosPorControleCozinha(
+    todosPedidosCozinha,
+    inicioControleCozinha,
+    amanhaCozinha,
+  );
+  const pedidosArquivoSemBaixa = pedidosDoNovoControle.filter((p: any) => String(p.status ?? "").toLowerCase() === "sem_baixa");
+  const pedidosCozinha = pedidosDoNovoControle.filter((p: any) => {
+    const status = String(p.status ?? "novo").toLowerCase();
+    return status !== "cancelado" && status !== "entregue" && status !== "sem_baixa";
+  });
   const pedidosHojeCozinha = pedidosCozinha.filter((p: any) => p.scheduled_date === agoraCozinha.data);
   const pedidosAmanhaCozinha = pedidosCozinha.filter((p: any) => p.scheduled_date === amanhaCozinha);
   const pedidosProximosCozinha = pedidosCozinha.filter((p: any) => String(p.scheduled_date ?? "") > amanhaCozinha).sort((a: any, b: any) => `${a.scheduled_date}T${a.scheduled_time || "23:59"}`.localeCompare(`${b.scheduled_date}T${b.scheduled_time || "23:59"}`));
   const pedidosAbaCozinha = abaCozinha === "hoje" ? pedidosHojeCozinha : abaCozinha === "amanha" ? pedidosAmanhaCozinha : pedidosProximosCozinha;
   function minutosAtrasoAgendado(p: any) {
     if (p.order_mode !== "agendado" || p.scheduled_date !== agoraCozinha.data || !p.scheduled_time) return 0;
-    const [h, m] = String(p.scheduled_time).slice(0, 5).split(":").map(Number);
-    const [ah, am] = agoraCozinha.hora.split(":").map(Number);
+    const [h = 0, m = 0] = String(p.scheduled_time).slice(0, 5).split(":").map(Number);
+    const [ah = 0, am = 0] = agoraCozinha.hora.split(":").map(Number);
     return Math.max(0, (ah * 60 + am) - (h * 60 + m));
   }
   const pedidosAnterioresHoje = pedidosHojeCozinha.filter((p: any) => minutosAtrasoAgendado(p) >= 120);
@@ -392,57 +400,85 @@ function PainelConteudo({ password }: { password: string }) {
     const atraso = minutosAtrasoAgendado(p);
     if (atraso > 0) return { nivel: atraso >= 15 ? 0 : 1, texto: atraso >= 120 ? "Horário passou há mais de 2 horas" : atraso >= 15 ? `Atrasado há ${atraso} min` : "Horário chegou", urgente: atraso >= 15, minutosAberto };
     if (!horario) return { nivel: 2, texto: "Agendado", urgente: false, minutosAberto };
-    const [h, m] = horario.split(":").map(Number);
-    const [ah, am] = agoraCozinha.hora.split(":").map(Number);
+    const [h = 0, m = 0] = horario.split(":").map(Number);
+    const [ah = 0, am = 0] = agoraCozinha.hora.split(":").map(Number);
     const falta = (h * 60 + m) - (ah * 60 + am);
     return { nivel: falta <= 30 ? 1 : 2, texto: falta <= 30 ? `Agendado • em ${falta} min` : `Agendado • ${horario}`, urgente: false, minutosAberto };
   }
-  function tocarAlertaSonoroCozinha() {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+  async function tocarAlertaSonoroCozinha() {
+    const AudioCtx = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) throw new Error("Áudio não suportado");
     if (!audioCozinhaRef.current || audioCozinhaRef.current.state === "closed") {
       audioCozinhaRef.current = new AudioCtx();
     }
     const audio = audioCozinhaRef.current;
-    if (audio.state === "suspended") void audio.resume();
-    // Três bipes mais fortes e agudos, fáceis de perceber no ambiente da cozinha.
+    // A permissão de áudio precisa terminar antes de agendar os bipes. Agendar
+    // enquanto o contexto está suspenso fazia o botão indicar sucesso sem som.
+    if (audio.state !== "running") await audio.resume();
+    if (audio.state !== "running") throw new Error("O navegador manteve o áudio bloqueado");
+
     [0, 0.24, 0.48].forEach((atraso, indice) => {
       const oscilador = audio.createOscillator();
       const volume = audio.createGain();
-      const inicio = audio.currentTime + atraso;
+      const inicio = audio.currentTime + 0.03 + atraso;
       oscilador.type = "triangle";
       oscilador.frequency.value = indice === 1 ? 1320 : 1040;
       volume.gain.setValueAtTime(0.0001, inicio);
-      volume.gain.exponentialRampToValueAtTime(0.32, inicio + 0.02);
-      volume.gain.setValueAtTime(0.32, inicio + 0.14);
+      volume.gain.exponentialRampToValueAtTime(0.4, inicio + 0.02);
+      volume.gain.setValueAtTime(0.4, inicio + 0.14);
       volume.gain.exponentialRampToValueAtTime(0.0001, inicio + 0.21);
-      oscilador.connect(volume); volume.connect(audio.destination);
+      oscilador.connect(volume);
+      volume.connect(audio.destination);
+      oscilador.onended = () => {
+        oscilador.disconnect();
+        volume.disconnect();
+      };
       oscilador.start(inicio);
       oscilador.stop(inicio + 0.22);
     });
   }
   useEffect(() => {
-    if (!pedidosCozinhaData) return;
-    const atuais = new Set(pedidosHojeCozinha.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").map((p: any) => String(p.id)));
-    if (idsPedidosCozinhaRef.current === null) { idsPedidosCozinhaRef.current = atuais; return; }
+    const marcoMonitoramento = inicioControleCozinha ?? (erroSincronizacaoCozinha ? "indisponivel" : null);
+    if (!pedidosCozinhaData || !marcoMonitoramento) return;
+    const atuais = new Set(
+      pedidosCozinha
+        .filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo")
+        .map((p: any) => String(p.id)),
+    );
+    // A primeira carga e cada mudança do marco só estabelecem a referência:
+    // pedidos que já existiam não disparam uma sequência de alertas antigos.
+    if (idsPedidosCozinhaRef.current === null || marcoMonitoramentoSomRef.current !== marcoMonitoramento) {
+      idsPedidosCozinhaRef.current = atuais;
+      marcoMonitoramentoSomRef.current = marcoMonitoramento;
+      return;
+    }
     const chegaram = [...atuais].filter((id) => !idsPedidosCozinhaRef.current?.has(id));
     idsPedidosCozinhaRef.current = atuais;
     if (!somCozinhaAtivo || chegaram.length === 0) return;
-    try { tocarAlertaSonoroCozinha(); }
-    catch { /* O navegador pode bloquear áudio; a fila continua funcionando normalmente. */ }
-  }, [pedidosCozinhaData, somCozinhaAtivo]);
-  function ativarSomCozinha() {
+    void tocarAlertaSonoroCozinha().catch(() => {
+      setSomCozinhaAtivo(false);
+      setErroSomCozinha("O navegador bloqueou o alerta. Toque em “Ativar alerta sonoro” para liberar o áudio novamente.");
+    });
+  }, [pedidosCozinhaData, somCozinhaAtivo, inicioControleCozinha, erroSincronizacaoCozinha]);
+  async function ativarSomCozinha() {
     try {
-      tocarAlertaSonoroCozinha();
+      await tocarAlertaSonoroCozinha();
+      setErroSomCozinha("");
       setSomCozinhaAtivo(true);
       flash("Alerta sonoro ativado para novos pedidos.");
-    } catch { flash("Não foi possível ativar o som neste navegador.", true); }
+    } catch {
+      setSomCozinhaAtivo(false);
+      setErroSomCozinha("Não foi possível liberar o áudio. Verifique o volume e a permissão de som do navegador.");
+    }
   }
-  function testarSomCozinha() {
+  async function testarSomCozinha() {
     try {
-      tocarAlertaSonoroCozinha();
+      await tocarAlertaSonoroCozinha();
+      setErroSomCozinha("");
       flash("Teste de som reproduzido.");
-    } catch { flash("Não foi possível reproduzir o som neste navegador.", true); }
+    } catch {
+      setErroSomCozinha("Não foi possível reproduzir o som. Verifique o volume e a permissão de som do navegador.");
+    }
   }
   async function mudarStatusPedido(pedido: any, status: "novo" | "em_preparo" | "pronto" | "entregue") {
     try {
@@ -973,6 +1009,12 @@ function PainelConteudo({ password }: { password: string }) {
             <span aria-hidden="true" style={{ color: "var(--bs-brand)", fontSize: "1.5rem", flexShrink: 0 }}>{cozinhaAberta ? "⌃" : "⌄"}</span>
           </button>
           {cozinhaAberta ? <div style={{ padding: telaCozinha ? "0 4px 8px" : "0 16px 16px" }}>
+            {erroSincronizacaoCozinha ? <div role="alert" style={{ border: "1px solid var(--bs-line)", background: "var(--bs-surface-soft)", borderRadius: 10, padding: 12, marginBottom: 12, fontSize: "0.85rem" }}>
+              <b>A fila de hoje está aguardando a sincronização entre os aparelhos.</b>
+              <div style={{ marginTop: 4 }}>As encomendas futuras continuam visíveis. Nenhum horário local foi criado.</div>
+              <div style={{ marginTop: 4, color: "var(--bs-muted)" }}>{detalheErroSincronizacaoCozinha instanceof Error ? detalheErroSincronizacaoCozinha.message : "Verifique a conexão e tente novamente."}</div>
+              <button type="button" style={{ ...btnGhost, marginTop: 8 }} onClick={() => void sincronizarInicioCozinha()}>Sincronizar novamente</button>
+            </div> : null}
             {erroCarregamentoCozinha ? <div role="alert" style={{ border: "1px solid #dc2626", background: "#fef2f2", color: "#991b1b", borderRadius: 10, padding: 12, marginBottom: 12, fontSize: "0.85rem" }}>
               <b>Não foi possível carregar os pedidos da cozinha.</b>
               <div style={{ marginTop: 4 }}>{detalheErroCozinha instanceof Error ? detalheErroCozinha.message : "Verifique a conexão e a senha do painel e tente atualizar."}</div>
@@ -980,11 +1022,12 @@ function PainelConteudo({ password }: { password: string }) {
             </div> : null}
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
               <button type="button" style={btnGhost} onClick={() => void atualizarCozinha()} disabled={carregandoCozinha}>↻ Atualizar</button>
-              <button type="button" style={somCozinhaAtivo ? { ...btn, padding: "8px 12px" } : { ...btnGhost, padding: "8px 12px" }} onClick={() => somCozinhaAtivo ? setSomCozinhaAtivo(false) : ativarSomCozinha()}>{somCozinhaAtivo ? "🔔 Som ativado" : "🔕 Ativar alerta sonoro"}</button>
-              <button type="button" style={btnGhost} onClick={testarSomCozinha}>🔊 Testar som</button>
+              <button type="button" style={somCozinhaAtivo ? { ...btn, padding: "8px 12px" } : { ...btnGhost, padding: "8px 12px" }} onClick={() => { if (somCozinhaAtivo) { setSomCozinhaAtivo(false); setErroSomCozinha(""); } else { void ativarSomCozinha(); } }}>{somCozinhaAtivo ? "🔔 Som ativado" : "🔕 Ativar alerta sonoro"}</button>
+              <button type="button" style={btnGhost} onClick={() => void testarSomCozinha()}>🔊 Testar som</button>
               <button type="button" style={btn} onClick={() => setTelaCozinha((v) => !v)}>{telaCozinha ? "Voltar ao painel" : "Tela cheia"}</button>
               <span style={{ ...dica, margin: 0 }}>O som avisa quando um pedido novo entrar.</span>
             </div>
+            {erroSomCozinha ? <p role="alert" style={{ ...dica, color: "var(--bs-brand)", marginTop: -4 }}>{erroSomCozinha}</p> : null}
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
               <button type="button" style={abaCozinha === "hoje" ? btn : btnGhost} onClick={() => setAbaCozinha("hoje")}>Hoje ({pedidosHojeCozinha.length})</button>
               <button type="button" style={abaCozinha === "amanha" ? btn : btnGhost} onClick={() => setAbaCozinha("amanha")}>Amanhã ({pedidosAmanhaCozinha.length})</button>
