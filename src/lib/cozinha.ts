@@ -23,7 +23,7 @@ export function filtrarPedidosPorControleCozinha<T extends PedidoCozinhaMinimo>(
     if (dataAgendada === hojeISO) return true;
 
     // Encomendas futuras sempre ficam visíveis em todos os aparelhos.
-    if (/^\\d{4}-\\d{2}-\\d{2}$/.test(dataAgendada) && dataAgendada >= amanhaISO) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dataAgendada) && dataAgendada >= amanhaISO) {
       return true;
     }
 
