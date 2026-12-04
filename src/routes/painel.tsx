@@ -316,7 +316,7 @@ function PainelConteudo({ password }: { password: string }) {
   const [telaCozinha, setTelaCozinha] = useState(false);
   const [telaBellaInteligencia, setTelaBellaInteligencia] = useState(false);
   const [cozinhaAberta, setCozinhaAberta] = useState(true);
-  const [colunasCozinhaAbertas, setColunasCozinhaAbertas] = useState<Record<string, boolean>>({ novo: true, em_preparo: true, pronto: true, entregue: true });
+  const [colunasCozinhaAbertas, setColunasCozinhaAbertas] = useState<Record<string, boolean>>({ novo: true, em_preparo: true, pronto: true, em_entrega: true, entregue: true });
   const [somCozinhaAtivo, setSomCozinhaAtivo] = useState(false);
   const [erroSomCozinha, setErroSomCozinha] = useState("");
   // O banco é a única fonte do marco inicial. O navegador guarda somente uma
@@ -524,11 +524,11 @@ function PainelConteudo({ password }: { password: string }) {
       setErroSomCozinha("Não foi possível reproduzir o som. Verifique o volume e a permissão de som do navegador.");
     }
   }
-  async function mudarStatusPedido(pedido: any, status: "novo" | "em_preparo" | "pronto" | "entregue") {
+  async function mudarStatusPedido(pedido: any, status: "novo" | "em_preparo" | "pronto" | "em_entrega" | "entregue") {
     try {
       await doUpdateOrderStatus({ data: { password, orderId: String(pedido.id), status } });
       await Promise.all([atualizarCozinha(), atualizarRelatorio()]);
-      flash(status === "em_preparo" ? "Pedido enviado para preparo." : status === "pronto" ? "Pedido marcado como pronto." : status === "entregue" ? "Pedido concluído e retirado da fila da cozinha." : "Pedido voltou para novos.");
+      flash(status === "em_preparo" ? "Pedido enviado para preparo." : status === "pronto" ? "Preparação concluída. Pedido pronto." : status === "em_entrega" ? "Saída para entrega confirmada." : status === "entregue" ? "Entrega/retirada confirmada e pedido finalizado." : "Pedido voltou para novos.");
     } catch (e) { flash(explicarErro(e), true); }
   }
   function enviarPedidoMotoboyWhatsApp(pedido: any) {
@@ -610,10 +610,26 @@ function PainelConteudo({ password }: { password: string }) {
     flash(`${concluidos} de ${pedidos.length} pedido(s) receberam baixa.`, concluidos !== pedidos.length);
   }
   const ordenarPorDataAgendada = (a: any, b: any) => `${a.scheduled_date || "9999-12-31"}T${a.scheduled_time || "23:59"}`.localeCompare(`${b.scheduled_date || "9999-12-31"}T${b.scheduled_time || "23:59"}`);
+  function liberadoParaSaida(pedido: any) {
+    if (pedido.order_mode !== "agendado") return true;
+    const horario = String(pedido.scheduled_time || "").slice(0, 5);
+    if (!pedido.scheduled_date || !/^\\d{2}:\\d{2}$/.test(horario)) return false;
+    const agendado = new Date(`${pedido.scheduled_date}T${horario}:00-05:00`).getTime();
+    return Number.isFinite(agendado) && Date.now() >= agendado - 15 * 60 * 1000;
+  }
+  function textoLiberacaoSaida(pedido: any) {
+    if (pedido.order_mode !== "agendado") return "";
+    const horario = String(pedido.scheduled_time || "").slice(0, 5);
+    if (!pedido.scheduled_date || !/^\\d{2}:\\d{2}$/.test(horario)) return "Aguardando conferência do horário agendado";
+    const agendado = new Date(`${pedido.scheduled_date}T${horario}:00-05:00`);
+    const liberar = new Date(agendado.getTime() - 15 * 60 * 1000);
+    return `Liberação a partir de ${liberar.toLocaleTimeString("pt-BR", { timeZone: "America/Rio_Branco", hour: "2-digit", minute: "2-digit" })}`;
+  }
   const colunasCozinha = [
     { status: "novo" as const, titulo: "Novos pedidos", cor: "#d97706", pedidos: pedidosFilaAba.filter((p: any) => String(p.status ?? "novo").toLowerCase() === "novo").sort((a: any, b: any) => (abaCozinha === "proximos" ? ordenarPorDataAgendada(a, b) : prioridadeCozinha(a).nivel - prioridadeCozinha(b).nivel || String(a.scheduled_time || "").localeCompare(String(b.scheduled_time || ""))) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
     { status: "em_preparo" as const, titulo: "Em preparo", cor: "#2563eb", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "em_preparo").sort((a: any,b: any) => (abaCozinha === "proximos" ? ordenarPorDataAgendada(a, b) : 0) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
-    { status: "pronto" as const, titulo: "Prontos para sair", cor: "#16a34a", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "pronto").sort((a: any,b: any) => (abaCozinha === "proximos" ? ordenarPorDataAgendada(a, b) : 0) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
+    { status: "pronto" as const, titulo: "Prontos / aguardando horário", cor: "#16a34a", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "pronto").sort((a: any,b: any) => (abaCozinha === "proximos" ? ordenarPorDataAgendada(a, b) : 0) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) },
+    { status: "em_entrega" as const, titulo: "Em entrega", cor: "#0d9488", pedidos: pedidosFilaAba.filter((p: any) => String(p.status).toLowerCase() === "em_entrega").sort((a: any,b: any) => String(a.dispatched_at || "").localeCompare(String(b.dispatched_at || ""))) },
     { status: "entregue" as const, titulo: "Finalizados", cor: "#15803d", pedidos: pedidosFinalizadosAba },
   ];
 
@@ -1426,6 +1442,8 @@ function PainelConteudo({ password }: { password: string }) {
                           {minutos !== null ? <span style={{ fontSize: "0.68rem", color: urgente ? "#dc2626" : "var(--bs-muted)", whiteSpace: "nowrap" }}>há {minutos} min</span> : null}
                         </div>
                         <p style={{ fontSize: "0.7rem", color: "var(--bs-muted)", margin: "3px 0 7px" }}>{abaCozinha === "proximos" && p.scheduled_date ? `📅 ${new Date(`${p.scheduled_date}T12:00:00`).toLocaleDateString("pt-BR")} • ` : ""}{p.order_type === "entrega" ? "🚚 Entrega" : "🛍️ Retirada"}{p.order_type === "entrega" && p.address ? " • " + p.address : ""}</p>
+                         {coluna.status === "pronto" && p.order_mode === "agendado" ? <p style={{ margin: "0 0 7px", fontSize: "0.68rem", fontWeight: 800, color: liberadoParaSaida(p) ? "#15803d" : "#b45309" }}>✓ Preparação concluída • {liberadoParaSaida(p) ? "liberado para saída" : textoLiberacaoSaida(p)}</p> : null}
+                         {coluna.status === "em_entrega" && p.dispatched_at ? <p style={{ margin: "0 0 7px", fontSize: "0.68rem", fontWeight: 800, color: "#0d9488" }}>Saiu às {new Date(p.dispatched_at).toLocaleTimeString("pt-BR", { timeZone: "America/Rio_Branco", hour: "2-digit", minute: "2-digit" })}</p> : null}
                         <div style={{ display: "grid", gap: 5 }}>
                           {itens.map((item: any, idx: number) => {
                             const sabores = [...(Array.isArray(item.flavors) ? item.flavors : typeof item.flavors === "string" ? [item.flavors] : []), ...(item.singleFlavor ? [String(item.singleFlavor)] : []), ...(item.choices && typeof item.choices === "object" ? Object.values(item.choices).flatMap((v: any) => Array.isArray(v) ? v : [v]) : [])].filter(Boolean).map(String);
@@ -1444,7 +1462,8 @@ function PainelConteudo({ password }: { password: string }) {
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 9 }}>
                           {coluna.status === "novo" ? <button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Iniciar preparo</button> : null}
                           {coluna.status === "em_preparo" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "novo")}>← Voltar para novos</button><button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "pronto")}>Marcar pronto</button></> : null}
-                          {coluna.status === "pronto" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>← Voltar para preparo</button><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem", borderColor: "#16a34a", color: "#15803d" }} onClick={() => enviarPedidoMotoboyWhatsApp(p)}>Enviar ao motoboy pelo WhatsApp</button><button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "entregue")}>✓ Despachar / Concluir</button></> : null}
+                          {coluna.status === "pronto" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>← Voltar para preparo</button>{p.order_type === "entrega" ? <button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem", borderColor: "#16a34a", color: "#15803d" }} onClick={() => enviarPedidoMotoboyWhatsApp(p)}>Enviar ao motoboy pelo WhatsApp</button> : null}<button type="button" disabled={!liberadoParaSaida(p)} style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.7rem", opacity: liberadoParaSaida(p) ? 1 : 0.48, cursor: liberadoParaSaida(p) ? "pointer" : "not-allowed" }} onClick={() => void mudarStatusPedido(p, p.order_type === "entrega" ? "em_entrega" : "entregue")}>{p.order_type === "entrega" ? "✓ Confirmar saída para entrega" : "✓ Confirmar retirada"}</button></> : null}
+                          {coluna.status === "em_entrega" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => { if (confirm("O pedido ainda não saiu? Voltar para Prontos?")) void mudarStatusPedido(p, "pronto"); }}>← Ainda não saiu</button><button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => { if (confirm("Confirma que o cliente recebeu o pedido?")) void mudarStatusPedido(p, "entregue"); }}>✓ Confirmar entrega</button></> : null}
                           {coluna.status === "entregue" ? <button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem", borderColor: "#d97706", color: "#b45309" }} onClick={() => { if (confirm("Reabrir este pedido e devolvê-lo para Prontos para sair?")) void mudarStatusPedido(p, "pronto"); }}>↶ Reabrir pedido — voltar para prontos</button> : null}
                           {coluna.status !== "entregue" ? <button type="button" style={{ ...btnGhost, borderColor: "#dc2626", color: "#dc2626", padding: "7px 9px", fontSize: "0.7rem" }} onClick={() => void cancelarPedidoCozinha(p)}>✕ Cancelar</button> : <span style={{ color: "#15803d", fontWeight: 800, fontSize: "0.72rem" }}>✓ Finalizado</span>}
                         </div>
