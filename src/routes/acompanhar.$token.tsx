@@ -41,7 +41,7 @@ function AcompanharPedido() {
     minHeight: "100vh",
     background: "linear-gradient(180deg, #fff8ec 0%, #fffdf9 42%, #f7f4ef 100%)",
     color: "#332719",
-    padding: "28px 16px 48px",
+    padding: "28px 16px 112px",
     fontFamily: "Inter, Nunito, sans-serif",
   };
   const cartao: React.CSSProperties = {
@@ -148,8 +148,12 @@ function AcompanharPedido() {
 
         <footer style={{ textAlign: "center", color: "#8c7d6a", fontSize: 12, lineHeight: 1.6 }}>
           As informações são atualizadas automaticamente enquanto esta página estiver aberta.
-          <div style={{ marginTop: 12 }}><a href="/" style={{ color: "#9a5b13", fontWeight: 800 }}>Voltar ao cardápio da Bella</a></div>
         </footer>
+        <nav aria-label="Navegação do cliente" style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 80, display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 4, padding: "8px 12px calc(8px + env(safe-area-inset-bottom))", background: "rgba(255,255,255,.97)", borderTop: "1px solid #eadfd3", boxShadow: "0 -6px 24px rgba(58,39,20,.08)", backdropFilter: "blur(12px)" }}>
+          <a href="/" style={{ display: "grid", justifyItems: "center", gap: 3, padding: "5px 2px", color: "#66594d", textDecoration: "none", fontSize: 11, fontWeight: 750 }}><span style={{ fontSize: 20 }}>🛍️</span>Cardápio</a>
+          <span aria-current="page" style={{ display: "grid", justifyItems: "center", gap: 3, padding: "5px 2px", color: "#a96f52", fontSize: 11, fontWeight: 850 }}><span style={{ fontSize: 20 }}>📦</span>Acompanhar</span>
+          <a href="/historico" style={{ display: "grid", justifyItems: "center", gap: 3, padding: "5px 2px", color: "#66594d", textDecoration: "none", fontSize: 11, fontWeight: 750 }}><span style={{ fontSize: 20 }}>🕘</span>Histórico</a>
+        </nav>
       </div>
     </main>
   );
