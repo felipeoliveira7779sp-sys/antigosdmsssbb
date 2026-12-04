@@ -389,17 +389,20 @@ function PainelConteudo({ password }: { password: string }) {
     }
     const audio = audioCozinhaRef.current;
     if (audio.state === "suspended") void audio.resume();
-    [0, 0.22].forEach((atraso) => {
+    // Três bipes mais fortes e agudos, fáceis de perceber no ambiente da cozinha.
+    [0, 0.24, 0.48].forEach((atraso, indice) => {
       const oscilador = audio.createOscillator();
       const volume = audio.createGain();
-      oscilador.type = "sine";
-      oscilador.frequency.value = 880;
-      volume.gain.setValueAtTime(0.0001, audio.currentTime + atraso);
-      volume.gain.exponentialRampToValueAtTime(0.12, audio.currentTime + atraso + 0.025);
-      volume.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + atraso + 0.16);
+      const inicio = audio.currentTime + atraso;
+      oscilador.type = "triangle";
+      oscilador.frequency.value = indice === 1 ? 1320 : 1040;
+      volume.gain.setValueAtTime(0.0001, inicio);
+      volume.gain.exponentialRampToValueAtTime(0.32, inicio + 0.02);
+      volume.gain.setValueAtTime(0.32, inicio + 0.14);
+      volume.gain.exponentialRampToValueAtTime(0.0001, inicio + 0.21);
       oscilador.connect(volume); volume.connect(audio.destination);
-      oscilador.start(audio.currentTime + atraso);
-      oscilador.stop(audio.currentTime + atraso + 0.17);
+      oscilador.start(inicio);
+      oscilador.stop(inicio + 0.22);
     });
   }
   useEffect(() => {
