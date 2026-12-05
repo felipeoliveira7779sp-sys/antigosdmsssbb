@@ -492,7 +492,11 @@ export const updateOrderDetails = createServerFn({ method: "POST" })
     const pagamentoAnterior = String(pedido.payment_method ?? "").toLowerCase();
     const pagamentoNovo = data.paymentMethod.toLowerCase();
     const centos = (Array.isArray(pedido.items) ? pedido.items : []).reduce((total: number, item: any) => {
-      const unidades = Math.max(0, Number(item.unitsPerPackage ?? item.units_per_package) || 0);
+      const tamanho = String(item.sizeLabel ?? item.size_label ?? "").toLowerCase();
+      const unidadesSalvas = Number(item.unitsPerPackage ?? item.units_per_package) || 0;
+      const unidades = unidadesSalvas > 0 ? unidadesSalvas
+        : /meio.?cento|50\\s*(unidades|unid)?/.test(tamanho) ? 50
+          : /cento|100\\s*(unidades|unid)?/.test(tamanho) ? 100 : 0;
       const quantidade = Math.max(0, Number(item.qty) || 0);
       return total + (unidades * quantidade) / 100;
     }, 0);
