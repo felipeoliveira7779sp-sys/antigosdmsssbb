@@ -456,6 +456,74 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+const updateOrderDetailsSchema = z.object({
+  password: z.string().min(1).max(100),
+  orderId: z.string().uuid(),
+  orderMode: z.enum(["agora", "agendado"]),
+  scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  scheduledTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  paymentMethod: z.enum(["Pix", "Dinheiro", "Cartão"]),
+});
+export const updateOrderDetails = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => updateOrderDetailsSchema.parse(d))
+  .handler(async ({ data }) => {
+    checkPassword(data.password);
+    const db = await admin();
+    const { data: pedido, error: erroPedido } = await db.from("orders")
+      .select("id, status, order_type, order_mode, scheduled_date, scheduled_time, payment_method, change_for, distance_km, delivery_fee, return_fee_applied, surcharge, subtotal, total, items")
+      .eq("id", data.orderId).single();
+    if (erroPedido || !pedido) throw new Error("Pedido não encontrado.");
+    if (["entregue", "cancelado", "sem_baixa"].includes(String(pedido.status))) {
+      throw new Error("Não é possível editar um pedido finalizado, cancelado ou arquivado.");
+    }
+    if (data.orderMode === "agendado") {
+      const { data: bloqueio, error: erroBloqueio } = await db.from("closed_order_slots")
+        .select("scheduled_hour")
+        .eq("scheduled_date", data.scheduledDate)
+        .eq("scheduled_hour", data.scheduledTime.slice(0, 2) + ":00")
+        .maybeSingle();
+      if (erroBloqueio) throw new Error("Não foi possível verificar a disponibilidade do horário.");
+      if (bloqueio) throw new Error("Esse horário está fechado para novos pedidos. Escolha outro horário.");
+    }
+
+    const pagamentoAnterior = String(pedido.payment_method ?? "").toLowerCase();
+    const pagamentoNovo = data.paymentMethod.toLowerCase();
+    const centos = (Array.isArray(pedido.items) ? pedido.items : []).reduce((total: number, item: any) => {
+      const unidades = Math.max(0, Number(item.unitsPerPackage ?? item.units_per_package) || 0);
+      const quantidade = Math.max(0, Number(item.qty) || 0);
+      return total + (unidades * quantidade) / 100;
+    }, 0);
+    const adicionalCartaoAnterior = pagamentoAnterior.includes("cart") ? centos : 0;
+    const adicionalCartaoNovo = pagamentoNovo.includes("cart") ? centos : 0;
+    const subtotalBase = Math.max(0, Number(pedido.subtotal) - adicionalCartaoAnterior);
+    const novoSubtotal = Number((subtotalBase + adicionalCartaoNovo).toFixed(2));
+
+    let novoFrete = Number(pedido.delivery_fee) || 0;
+    let novoRetorno = Boolean(pedido.return_fee_applied);
+    if (pedido.order_type === "entrega" && Number(pedido.distance_km) > 0) {
+      const { calcularTaxaEntrega } = await import("@/lib/frete");
+      const calculado = calcularTaxaEntrega(Number(pedido.distance_km), data.paymentMethod);
+      if (calculado) {
+        novoFrete = calculado.taxa;
+        novoRetorno = calculado.cobraRetorno;
+      }
+    }
+    const novoTotal = Number((novoSubtotal + novoFrete + (Number(pedido.surcharge) || 0)).toFixed(2));
+    const { error } = await db.from("orders").update({
+      order_mode: data.orderMode,
+      scheduled_date: data.scheduledDate,
+      scheduled_time: data.scheduledTime,
+      payment_method: data.paymentMethod,
+      change_for: data.paymentMethod === "Dinheiro" ? pedido.change_for : null,
+      subtotal: novoSubtotal,
+      delivery_fee: novoFrete,
+      return_fee_applied: novoRetorno,
+      total: novoTotal,
+    }).eq("id", data.orderId);
+    if (error) throw new Error("Não foi possível salvar as alterações: " + error.message);
+    return { ok: true, total: novoTotal };
+  });
+
 const updateOrderPaymentSchema = z.object({
   password: z.string(),
   orderId: z.string().uuid(),
@@ -498,7 +566,7 @@ export const cancelOrderFromReport = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-const closedOrderSlotsReadSchema = z.object({ startDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/) });
+const closedOrderSlotsReadSchema = z.object({ startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
 export const getClosedOrderSlots = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => closedOrderSlotsReadSchema.parse(d))
   .handler(async ({ data }) => {
@@ -514,7 +582,7 @@ export const getClosedOrderSlots = createServerFn({ method: "POST" })
 
 const setClosedOrderSlotSchema = z.object({
   password: z.string().min(1).max(100),
-  scheduledDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+  scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   scheduledHour: z.string().regex(/^(0[8-9]|1[0-8]):00$/),
   closed: z.boolean(),
 });
