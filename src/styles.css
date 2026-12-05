@@ -2702,3 +2702,51 @@
 .bella.admin-page .bella-intelligence [style*="#f1e9e3"]{background:#e8f0f7!important;color:#52718f!important}
 .bella.admin-page .bella-intelligence [style*="#e9edf4"]{background:#eaf0f6!important}
 .bella.admin-page .bella-intelligence [style*="#dbe2ec"]{border-color:#d8e2ec!important}
+
+
+/* No tema claro, usar grafite azulado em vez de preto puro e eliminar superfícies pretas. */
+.bella.admin-page.admin-theme-light,
+.bella.admin-page.admin-theme-light *:not(svg):not(path):not(img){
+  scrollbar-color:#cbd8e5 #f1f5f9;
+}
+.bella.admin-page.admin-theme-light :is(h1,h2,h3,h4,h5,h6,p,span,label,strong,b,small,li,td,th,summary,div){
+  text-shadow:none!important;
+}
+.bella.admin-page.admin-theme-light [style*="color: black"],
+.bella.admin-page.admin-theme-light [style*="color:black"],
+.bella.admin-page.admin-theme-light [style*="color: #000"],
+.bella.admin-page.admin-theme-light [style*="color:#000"],
+.bella.admin-page.admin-theme-light [style*="color: rgb(0, 0, 0)"],
+.bella.admin-page.admin-theme-light [style*="color: #111"],
+.bella.admin-page.admin-theme-light [style*="color:#111"]{
+  color:#334b63!important;
+}
+.bella.admin-page.admin-theme-light [style*="background: black"],
+.bella.admin-page.admin-theme-light [style*="background:black"],
+.bella.admin-page.admin-theme-light [style*="background-color: black"],
+.bella.admin-page.admin-theme-light [style*="background-color:black"],
+.bella.admin-page.admin-theme-light [style*="background: #000"],
+.bella.admin-page.admin-theme-light [style*="background:#000"],
+.bella.admin-page.admin-theme-light [style*="background: rgb(0, 0, 0)"],
+.bella.admin-page.admin-theme-light [style*="background-color: rgb(0, 0, 0)"]{
+  background:#edf3f8!important;
+  color:#334b63!important;
+  border-color:#d8e2ec!important;
+  box-shadow:0 4px 14px #344b6210!important;
+}
+.bella.admin-page.admin-theme-light .bella-intelligence{
+  background:#f4f7fb!important;
+  color:#334b63!important;
+  color-scheme:light;
+}
+.bella.admin-page.admin-theme-light .bella-intelligence :is(h1,h2,h3,h4,p,span,label,strong,b,small){
+  color:#334b63;
+}
+.bella.admin-page.admin-theme-light .bella-intelligence button{
+  color:#476985;
+}
+.bella.admin-page.admin-theme-light .bella-intelligence input,
+.bella.admin-page.admin-theme-light .bella-intelligence select,
+.bella.admin-page.admin-theme-light .bella-intelligence textarea{
+  background:#fff!important;color:#334b63!important;border-color:#d8e2ec!important;
+}
