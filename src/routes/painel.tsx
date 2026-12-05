@@ -26,6 +26,7 @@ import {
   deleteOrderFromKitchen,
   updateOrderStatus,
   updateOrderPayment,
+  updateOrderDetails,
   archiveUnconfirmedOrders,
   loginAdmin,
   saveCategory,
@@ -425,6 +426,13 @@ function PainelConteudo({ password }: { password: string }) {
   const audioCozinhaRef = useRef<AudioContext | null>(null);
   const doUpdateOrderStatus = useServerFn(updateOrderStatus);
   const doUpdateOrderPayment = useServerFn(updateOrderPayment);
+  const doUpdateOrderDetails = useServerFn(updateOrderDetails);
+  const [pedidoEmEdicao, setPedidoEmEdicao] = useState<any>(null);
+  const [edicaoModo, setEdicaoModo] = useState<"agora" | "agendado">("agendado");
+  const [edicaoData, setEdicaoData] = useState(hojeISO());
+  const [edicaoHora, setEdicaoHora] = useState("08:00");
+  const [edicaoPagamento, setEdicaoPagamento] = useState("Pix");
+  const [salvandoEdicao, setSalvandoEdicao] = useState(false);
   const doArchiveUnconfirmedOrders = useServerFn(archiveUnconfirmedOrders);
   const [abaCozinha, setAbaCozinha] = useState<"hoje" | "amanha" | "proximos">("hoje");
   const { data: pedidosCozinhaData, isLoading: carregandoCozinha, isError: erroCarregamentoCozinha, error: detalheErroCozinha, refetch: atualizarCozinha } = useQuery({
@@ -664,6 +672,36 @@ function PainelConteudo({ password }: { password: string }) {
       flash(novoEstado ? "Pagamento confirmado e salvo no pedido." : "Confirmação de pagamento removida.");
     } catch (e) {
       flash(explicarErro(e), true);
+    }
+  }
+
+  function abrirEdicaoPedido(pedido: any) {
+    setPedidoEmEdicao(pedido);
+    setEdicaoModo(pedido.order_mode === "agora" ? "agora" : "agendado");
+    setEdicaoData(/^\d{4}-\d{2}-\d{2}$/.test(String(pedido.scheduled_date ?? "")) ? pedido.scheduled_date : hojeISO());
+    setEdicaoHora(/^([01]\d|2[0-3]):[0-5]\d$/.test(String(pedido.scheduled_time ?? "")) ? pedido.scheduled_time : "08:00");
+    setEdicaoPagamento(textoPagamento(pedido.payment_method));
+  }
+  async function salvarEdicaoPedido() {
+    if (!pedidoEmEdicao || salvandoEdicao) return;
+    if (!edicaoData || !edicaoHora) { alert("Informe a data e o horário do pedido."); return; }
+    setSalvandoEdicao(true);
+    try {
+      await doUpdateOrderDetails({ data: {
+        password,
+        orderId: String(pedidoEmEdicao.id),
+        orderMode: edicaoModo,
+        scheduledDate: edicaoData,
+        scheduledTime: edicaoHora,
+        paymentMethod: edicaoPagamento as "Pix" | "Dinheiro" | "Cartão",
+      } });
+      setPedidoEmEdicao(null);
+      await Promise.all([atualizarCozinha(), atualizarRelatorio()]);
+      flash("Pedido atualizado. Horário, pagamento e valores foram recalculados.");
+    } catch (e) {
+      alert(explicarErro(e));
+    } finally {
+      setSalvandoEdicao(false);
     }
   }
 
@@ -1788,6 +1826,7 @@ function PainelConteudo({ password }: { password: string }) {
                           {!itens.length ? <span style={{ fontSize: "0.72rem", color: "var(--bs-muted)" }}>Itens não informados</span> : null}
                         </div>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 9 }}>
+                          { !["entregue", "cancelado", "sem_baixa"].includes(String(p.status ?? "")) ? <button type="button" style={{ ...btnGhost, width: "100%", borderColor: "var(--bs-brand)", fontWeight: 800 }} onClick={() => abrirEdicaoPedido(p)}>✏️ Editar pedido</button> : null}
                           <button type="button" style={{ ...btnGhost, width: "100%", borderColor: "var(--bs-brand)", fontWeight: 800 }} onClick={() => imprimirNotaPedido(p)}>🖨️ Imprimir nota</button>
                           {coluna.status === "novo" ? <button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Iniciar preparo</button> : null}
                           {coluna.status === "em_preparo" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "novo")}>← Voltar para novos</button><button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "pronto")}>Marcar pronto</button></> : null}
@@ -1796,6 +1835,28 @@ function PainelConteudo({ password }: { password: string }) {
                           {coluna.status === "entregue" ? <button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem", borderColor: "#d97706", color: "#b45309" }} onClick={() => { if (confirm("Reabrir este pedido e devolvê-lo para Prontos para sair?")) void mudarStatusPedido(p, "pronto"); }}>↶ Reabrir pedido — voltar para prontos</button> : null}
                           {coluna.status !== "entregue" ? <button type="button" style={{ ...btnGhost, borderColor: "#dc2626", color: "#dc2626", padding: "7px 9px", fontSize: "0.7rem" }} onClick={() => void cancelarPedidoCozinha(p)}>✕ Cancelar</button> : <span style={{ color: "#15803d", fontWeight: 800, fontSize: "0.72rem" }}>✓ Finalizado</span>}
                         </div>
+                        {pedidoEmEdicao?.id === p.id ? <div role="dialog" aria-modal="true" aria-label="Editar pedido" style={{ position: "fixed", inset: 0, zIndex: 30000, background: "rgba(0,0,0,.68)", display: "grid", placeItems: "center", padding: 16 }}>
+                          <div style={{ width: "min(100%, 430px)", background: "var(--bs-card)", color: "var(--bs-ink)", border: "1px solid var(--bs-line)", borderRadius: 16, padding: 18, boxShadow: "0 20px 60px rgba(0,0,0,.35)" }}>
+                            <h3 style={{ margin: "0 0 5px", fontSize: "1.05rem" }}>Editar pedido #{String(p.id).slice(0,8).toUpperCase()}</h3>
+                            <p style={{ ...dica, marginBottom: 14 }}>Altere o agendamento ou a forma de pagamento. Os produtos e observações serão preservados.</p>
+                            <label style={{ display: "block", fontSize: ".78rem", fontWeight: 800, marginBottom: 5 }}>Tipo de pedido</label>
+                            <select value={edicaoModo} onChange={e => setEdicaoModo(e.target.value as "agora" | "agendado")} style={input}>
+                              <option value="agendado">Agendado</option><option value="agora">Imediato</option>
+                            </select>
+                            <label style={{ display: "block", fontSize: ".78rem", fontWeight: 800, marginBottom: 5 }}>Data</label>
+                            <input type="date" value={edicaoData} onChange={e => setEdicaoData(e.target.value)} style={input}/>
+                            <label style={{ display: "block", fontSize: ".78rem", fontWeight: 800, marginBottom: 5 }}>Horário</label>
+                            <input type="time" value={edicaoHora} onChange={e => setEdicaoHora(e.target.value)} style={input}/>
+                            <label style={{ display: "block", fontSize: ".78rem", fontWeight: 800, marginBottom: 5 }}>Forma de pagamento</label>
+                            <select value={edicaoPagamento} onChange={e => setEdicaoPagamento(e.target.value)} style={input}>
+                              <option value="Pix">Pix</option><option value="Dinheiro">Dinheiro</option><option value="Cartão">Cartão</option>
+                            </select>
+                            <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                              <button type="button" disabled={salvandoEdicao} style={{ ...btnGhost, flex: 1 }} onClick={() => setPedidoEmEdicao(null)}>Cancelar</button>
+                              <button type="button" disabled={salvandoEdicao} style={{ ...btn, flex: 1, opacity: salvandoEdicao ? .65 : 1 }} onClick={() => void salvarEdicaoPedido()}>{salvandoEdicao ? "Salvando..." : "Salvar alterações"}</button>
+                            </div>
+                          </div>
+                        </div> : null}
                       </article>;
                     })}
                     {!coluna.pedidos.length ? <p style={{ ...dica, textAlign: "center", padding: "14px 4px", margin: 0 }}>Nenhum pedido nesta etapa.</p> : null}
