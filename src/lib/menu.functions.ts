@@ -640,11 +640,53 @@ export const setClosedOrderSlot = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+function horarioAtualRioBranco() {
+  const partes = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Rio_Branco",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const valor = (tipo: string) => partes.find((parte) => parte.type === tipo)?.value ?? "00";
+  return {
+    data: `${valor("year")}-${valor("month")}-${valor("day")}`,
+    minutos: Number(valor("hour")) * 60 + Number(valor("minute")),
+  };
+}
+
 export const createOrder = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => orderSchema.parse(d))
   .handler(async ({ data }) => {
     const { createHash, randomBytes } = await import("node:crypto");
     const db = await admin();
+    if (data.order_mode === "agora") {
+      // Pedido imediato tem previsão de preparo entre 40 e 70 minutos.
+      // Se essa janela coincidir com uma faixa fechada pela loja, não aceitar
+      // o pedido para agora; caso contrário ele entraria em um horário lotado.
+      const agora = horarioAtualRioBranco();
+      const inicioPrevisto = agora.minutos + 40;
+      const fimPrevisto = agora.minutos + 70;
+      const { data: bloqueios, error: erroBloqueios } = await db
+        .from("closed_order_slots")
+        .select("scheduled_hour")
+        .eq("scheduled_date", agora.data);
+      if (erroBloqueios) {
+        console.error("createOrder immediate closed slot check", erroBloqueios);
+        throw new Error("Não foi possível confirmar a disponibilidade para pedidos imediatos. Tente novamente.");
+      }
+      const coincideComHorarioFechado = (bloqueios ?? []).some((slot: any) => {
+        const [hora = "0"] = String(slot.scheduled_hour ?? "").split(":");
+        const inicioSlot = Number(hora) * 60;
+        const fimSlot = inicioSlot + 60;
+        return inicioSlot < fimPrevisto && fimSlot > inicioPrevisto;
+      });
+      if (coincideComHorarioFechado) {
+        throw new Error("No momento, a previsão de 40 a 70 minutos coincide com um horário que a loja já deixou indisponível. Escolha um horário futuro disponível para agendar seu pedido.");
+      }
+    }
     if (data.order_mode === "agendado") {
       const horaFechada = String(data.scheduled_time).slice(0, 2) + ":00";
       const { data: bloqueio, error: erroBloqueio } = await db
