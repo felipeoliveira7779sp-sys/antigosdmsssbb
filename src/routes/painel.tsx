@@ -371,13 +371,15 @@ function PainelConteudo({ password }: { password: string }) {
   const [telaCozinha, setTelaCozinha] = useState(false);
   const [telaBellaInteligencia, setTelaBellaInteligencia] = useState(false);
   const [temaPainel, setTemaPainel] = useState<"escuro" | "claro">("escuro");
+  const [temaCarregado, setTemaCarregado] = useState(false);
   useEffect(() => {
     const salvo = window.localStorage.getItem("bella_painel_tema");
     if (salvo === "claro" || salvo === "escuro") setTemaPainel(salvo);
+    setTemaCarregado(true);
   }, []);
   useEffect(() => {
-    window.localStorage.setItem("bella_painel_tema", temaPainel);
-  }, [temaPainel]);
+    if (temaCarregado) window.localStorage.setItem("bella_painel_tema", temaPainel);
+  }, [temaPainel, temaCarregado]);
   const [cozinhaAberta, setCozinhaAberta] = useState(true);
   const [colunasCozinhaAbertas, setColunasCozinhaAbertas] = useState<Record<string, boolean>>({ novo: true, em_preparo: true, pronto: true, em_entrega: true, entregue: true });
   const [somCozinhaAtivo, setSomCozinhaAtivo] = useState(false);
