@@ -1754,7 +1754,10 @@ function PainelConteudo({ password }: { password: string }) {
               <p style={{ ...dica, margin: "5px 0 10px" }}>Volume de pedidos previstos em cada horário. Centos equivalentes consideram cento = 1 e meio cento = 0,5.</p>
               {resumoQuantidadePorHora.length ? <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))", gap: 8 }}>
                 {resumoQuantidadePorHora.map(([chave, resumo]) => {
-                  const [dataAgendada, hora] = chave.split("|");
+                  const partesChave = chave.split("|");
+                  const dataAgendada = partesChave[0] ?? "";
+                  const hora = partesChave[1] ?? "";
+                  if (!dataAgendada || !hora) return null;
                   const fechado = horariosFechados.some((slot: any) => slot.scheduled_date === dataAgendada && slot.scheduled_hour === hora);
                   return <div key={chave} style={{ background: "var(--bs-card)", border: fechado ? "1px solid #dc6868" : "1px solid var(--bs-line)", borderRadius: 10, padding: 11 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
