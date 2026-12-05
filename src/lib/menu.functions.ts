@@ -463,6 +463,7 @@ const updateOrderDetailsSchema = z.object({
   scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   scheduledTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   paymentMethod: z.enum(["Pix", "Dinheiro", "Cartão"]),
+  itemQuantities: z.array(z.number().int().min(0).max(999)).max(100),
 });
 export const updateOrderDetails = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => updateOrderDetailsSchema.parse(d))
@@ -489,20 +490,26 @@ export const updateOrderDetails = createServerFn({ method: "POST" })
       if (bloqueio) throw new Error("Esse horário está fechado para novos pedidos. Escolha outro horário.");
     }
 
-    const pagamentoAnterior = String(pedido.payment_method ?? "").toLowerCase();
+    const itensOriginais = Array.isArray(pedido.items) ? pedido.items : [];
+    if (data.itemQuantities.length !== itensOriginais.length) {
+      throw new Error("A lista de produtos mudou. Atualize a cozinha e tente novamente.");
+    }
+    const itensAtualizados = itensOriginais
+      .map((item: any, index: number) => ({ ...item, qty: data.itemQuantities[index] }))
+      .filter((item: any) => item.qty > 0);
+    if (!itensAtualizados.length) throw new Error("O pedido precisa ter pelo menos um produto. Para desistência, use Cancelar pedido.");
     const pagamentoNovo = data.paymentMethod.toLowerCase();
-    const centos = (Array.isArray(pedido.items) ? pedido.items : []).reduce((total: number, item: any) => {
+    const subtotalBase = itensAtualizados.reduce((total: number, item: any) =>
+      total + (Math.max(0, Number(item.unitPrice ?? item.unit_price) || 0) * item.qty), 0);
+    const centos = itensAtualizados.reduce((total: number, item: any) => {
       const tamanho = String(item.sizeLabel ?? item.size_label ?? "").toLowerCase();
       const unidadesSalvas = Number(item.unitsPerPackage ?? item.units_per_package) || 0;
       const unidades = unidadesSalvas > 0 ? unidadesSalvas
         : /meio.?cento|50\s*(unidades|unid)?/.test(tamanho) ? 50
           : /cento|100\s*(unidades|unid)?/.test(tamanho) ? 100 : 0;
-      const quantidade = Math.max(0, Number(item.qty) || 0);
-      return total + (unidades * quantidade) / 100;
+      return total + (unidades * item.qty) / 100;
     }, 0);
-    const adicionalCartaoAnterior = pagamentoAnterior.includes("cart") ? centos : 0;
     const adicionalCartaoNovo = pagamentoNovo.includes("cart") ? centos : 0;
-    const subtotalBase = Math.max(0, Number(pedido.subtotal) - adicionalCartaoAnterior);
     const novoSubtotal = Number((subtotalBase + adicionalCartaoNovo).toFixed(2));
 
     let novoFrete = Number(pedido.delivery_fee) || 0;
@@ -522,6 +529,7 @@ export const updateOrderDetails = createServerFn({ method: "POST" })
       scheduled_time: data.scheduledTime,
       payment_method: data.paymentMethod,
       change_for: data.paymentMethod === "Dinheiro" ? pedido.change_for : null,
+      items: itensAtualizados,
       subtotal: novoSubtotal,
       delivery_fee: novoFrete,
       return_fee_applied: novoRetorno,
@@ -559,6 +567,23 @@ export const deleteOrderFromKitchen = createServerFn({ method: "POST" })
     const db = await admin();
     const { error } = await db.from("orders").delete().eq("id", data.orderId);
     if (error) throw new Error("Não foi possível excluir o pedido: " + error.message);
+    return { ok: true };
+  });
+
+const cancelOrderFromKitchenSchema = z.object({ password: z.string().min(1).max(100), orderId: z.string().uuid() });
+export const cancelOrderFromKitchen = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => cancelOrderFromKitchenSchema.parse(d))
+  .handler(async ({ data }) => {
+    checkPassword(data.password);
+    const db = await admin();
+    const { data: updated, error } = await db.from("orders")
+      .update({ status: "cancelado" })
+      .eq("id", data.orderId)
+      .not("status", "in", '("entregue","cancelado","sem_baixa")')
+      .select("id")
+      .maybeSingle();
+    if (error) throw new Error("Não foi possível cancelar o pedido: " + error.message);
+    if (!updated) throw new Error("Este pedido já foi finalizado, cancelado ou arquivado.");
     return { ok: true };
   });
 
