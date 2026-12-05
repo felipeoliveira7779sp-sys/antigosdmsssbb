@@ -2803,3 +2803,95 @@
 .bella.admin-page.admin-theme-light .admin-report-dates input{
   color-scheme:light!important;
 }
+
+
+/* Tema claro da tela principal do dono (fora da Bella Inteligência).
+   Prioriza as variáveis usadas pelos estilos inline do painel para clarear também
+   formulários, seções de configuração, listas e cartões internos. */
+.bella.admin-page.admin-theme-light{
+  --bs-brand:#6f91ad;
+  --bs-brand-strong:#52718f;
+  --bs-on-brand:#ffffff;
+  --bs-bg:#f3f6fb;
+  --bs-card:#ffffff;
+  --bs-surface:#f4f7fb;
+  --bs-surface-soft:#edf3f8;
+  --bs-ink:#334b63;
+  --bs-muted:#71849a;
+  --bs-line:#d8e2ec;
+  --bs-line-strong:#bdcddd;
+  --bs-overlay:rgba(42,64,86,.28);
+  color:#334b63!important;
+}
+.bella.admin-page.admin-theme-light .admin-container{
+  color:#334b63!important;
+}
+.bella.admin-page.admin-theme-light .admin-container :is(h1,h2,h3,h4,h5,h6,p,label,strong,b,small,span,summary,li){
+  text-shadow:none!important;
+}
+.bella.admin-page.admin-theme-light .admin-container :is(.admin-quick-card,.admin-message,.admin-reports,.admin-report-panel,.admin-report-kpi,details,section){
+  background-color:#fff;
+  border-color:#dce5ef!important;
+  color:#334b63!important;
+  box-shadow:0 8px 24px #233b570b!important;
+}
+.bella.admin-page.admin-theme-light .admin-container details>div,
+.bella.admin-page.admin-theme-light .admin-container details>div :is(p,span,b,strong,label){
+  color:#475569!important;
+}
+.bella.admin-page.admin-theme-light .admin-container :is(input:not([type=checkbox]),textarea,select){
+  background:#fff!important;
+  color:#334b63!important;
+  border-color:#d5dfeb!important;
+  color-scheme:light!important;
+}
+.bella.admin-page.admin-theme-light .admin-container input[type=checkbox]{
+  accent-color:#6f91ad;
+}
+.bella.admin-page.admin-theme-light .admin-container button:not(.admin-theme-toggle):not(.admin-login-button){
+  color:#476985;
+}
+.bella.admin-page.admin-theme-light .admin-container button[style*="var(--bs-surface)"],
+.bella.admin-page.admin-theme-light .admin-container button[style*="var(--bs-surface-soft)"]{
+  background:#edf3f8!important;
+  border-color:#d5dfeb!important;
+  color:#476985!important;
+}
+.bella.admin-page.admin-theme-light .admin-container [style*="background: var(--bs-card)"],
+.bella.admin-page.admin-theme-light .admin-container [style*="background:var(--bs-card)"],
+.bella.admin-page.admin-theme-light .admin-container [style*="background: var(--bs-surface)"],
+.bella.admin-page.admin-theme-light .admin-container [style*="background:var(--bs-surface)"],
+.bella.admin-page.admin-theme-light .admin-container [style*="background: var(--bs-surface-soft)"],
+.bella.admin-page.admin-theme-light .admin-container [style*="background:var(--bs-surface-soft)"]{
+  background:#fff!important;
+  color:#334b63!important;
+  border-color:#dce5ef!important;
+}
+.bella.admin-page.admin-theme-light .admin-container [style*="background: #171512"],
+.bella.admin-page.admin-theme-light .admin-container [style*="background:#171512"],
+.bella.admin-page.admin-theme-light .admin-container [style*="background: #211c15"],
+.bella.admin-page.admin-theme-light .admin-container [style*="background:#211c15"],
+.bella.admin-page.admin-theme-light .admin-container [style*="background: #30271b"],
+.bella.admin-page.admin-theme-light .admin-container [style*="background:#30271b"],
+.bella.admin-page.admin-theme-light .admin-container [style*="background: #111"],
+.bella.admin-page.admin-theme-light .admin-container [style*="background:#111"]{
+  background:#edf3f8!important;
+  color:#334b63!important;
+  border-color:#d8e2ec!important;
+  box-shadow:0 4px 14px #344b6210!important;
+}
+.bella.admin-page.admin-theme-light .admin-container [style*="color: #f"],
+.bella.admin-page.admin-theme-light .admin-container [style*="color:#f"]{
+  color:#475f78!important;
+}
+.bella.admin-page.admin-theme-light .admin-container .admin-eyebrow,
+.bella.admin-page.admin-theme-light .admin-container .admin-section-heading{
+  color:#52718f!important;
+}
+.bella.admin-page.admin-theme-light .admin-container .admin-header{
+  background:linear-gradient(125deg,#fff,#edf3fa 78%)!important;
+  border-color:#d8e2ef!important;
+}
+.bella.admin-page.admin-theme-light .admin-container .admin-header :is(.admin-title,.admin-description){
+  color:#334b63!important;
+}
