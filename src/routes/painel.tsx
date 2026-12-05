@@ -1557,6 +1557,7 @@ function PainelConteudo({ password }: { password: string }) {
                 <b>#{String(p.id).slice(0,8).toUpperCase()} — {p.customer_name}</b>
                 <small style={{ display: "block", color: "var(--bs-muted)", marginTop: 3 }}>{p.scheduled_time} • {p.order_type === "entrega" ? "Entrega" : "Retirada"} • {resumoItensPedido(p.items)}</small>
                 <small style={{ display: "block", color: "#b45309", margin: "4px 0 8px" }}>Arquivado — destino ainda não confirmado</small>
+                <button type="button" style={{ ...btnGhost, width: "100%", marginBottom: 7 }} onClick={() => imprimirNotaPedido(p)}>🖨️ Imprimir nota</button>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   <button type="button" style={btnGhost} onClick={() => void resolverPedidoArquivado(p, "novo")}>↩ Voltar para fila</button>
                   <button type="button" style={{ ...btnGhost, borderColor: "#d97706", color: "#b45309" }} onClick={() => void resolverPedidoArquivado(p, "em_preparo")}>Preparar agora</button>
