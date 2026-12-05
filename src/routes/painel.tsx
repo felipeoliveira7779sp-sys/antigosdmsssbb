@@ -1349,6 +1349,30 @@ function PainelConteudo({ password }: { password: string }) {
               .bella-intelligence[data-theme="escuro"] [style*="#f3"],
               .bella-intelligence[data-theme="escuro"] [style*="#e9"],
               .bella-intelligence[data-theme="escuro"] [style*="#e5"] { border-color: #404040 !important; }
+              /* Corrige também cartões e blocos internos com cores claras definidas inline. */
+              .bella-intelligence[data-theme="escuro"] article,
+              .bella-intelligence[data-theme="escuro"] section,
+              .bella-intelligence[data-theme="escuro"] div[style*="background: white"],
+              .bella-intelligence[data-theme="escuro"] div[style*="background:white"],
+              .bella-intelligence[data-theme="escuro"] div[style*="background: rgb(255"],
+              .bella-intelligence[data-theme="escuro"] div[style*="background: #f"],
+              .bella-intelligence[data-theme="escuro"] span[style*="background: white"],
+              .bella-intelligence[data-theme="escuro"] span[style*="background: rgb(255"],
+              .bella-intelligence[data-theme="escuro"] button[style*="background: white"] {
+                background-color: #303030 !important;
+                border-color: #484848 !important;
+              }
+              .bella-intelligence[data-theme="escuro"] [style*="color: #403"],
+              .bella-intelligence[data-theme="escuro"] [style*="color: #493"],
+              .bella-intelligence[data-theme="escuro"] [style*="color: #665"],
+              .bella-intelligence[data-theme="escuro"] [style*="color: #786"],
+              .bella-intelligence[data-theme="escuro"] [style*="color: #8b7"] {
+                color: #e5e5e5 !important;
+              }
+              .bella-intelligence[data-theme="escuro"] button[style*="background: white"],
+              .bella-intelligence[data-theme="escuro"] button[style*="background: #f"] {
+                color: #f5f5f4 !important;
+              }
             `}</style>
               <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 24 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 13 }}>
