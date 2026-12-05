@@ -2895,3 +2895,9 @@
 .bella.admin-page.admin-theme-light .admin-container .admin-header :is(.admin-title,.admin-description){
   color:#334b63!important;
 }
+
+/* O Painel do Dono exibe exclusivamente a área financeira após autenticação. */
+.admin-page.owner-report-mode .admin-container > :not(.admin-header):not(.owner-report-panel):not(.owner-link) { display: none !important; }
+.admin-page.owner-report-mode .admin-header { margin-bottom: 16px; }
+.admin-page.owner-report-mode .admin-header .admin-description { display: none; }
+.admin-page.owner-report-mode .owner-report-panel { display: block !important; }
