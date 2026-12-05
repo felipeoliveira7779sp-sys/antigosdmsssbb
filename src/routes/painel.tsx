@@ -370,6 +370,14 @@ function PainelConteudo({ password }: { password: string }) {
 
   const [telaCozinha, setTelaCozinha] = useState(false);
   const [telaBellaInteligencia, setTelaBellaInteligencia] = useState(false);
+  const [temaPainel, setTemaPainel] = useState<"escuro" | "claro">("escuro");
+  useEffect(() => {
+    const salvo = window.localStorage.getItem("bella_painel_tema");
+    if (salvo === "claro" || salvo === "escuro") setTemaPainel(salvo);
+  }, []);
+  useEffect(() => {
+    window.localStorage.setItem("bella_painel_tema", temaPainel);
+  }, [temaPainel]);
   const [cozinhaAberta, setCozinhaAberta] = useState(true);
   const [colunasCozinhaAbertas, setColunasCozinhaAbertas] = useState<Record<string, boolean>>({ novo: true, em_preparo: true, pronto: true, em_entrega: true, entregue: true });
   const [somCozinhaAtivo, setSomCozinhaAtivo] = useState(false);
@@ -1237,14 +1245,20 @@ function PainelConteudo({ password }: { password: string }) {
   const semPonto = store !== null && (store.store_lat === null || store.store_lon === null);
 
   return (
-    <div className="bella st-body admin-page">
+    <div className={`bella st-body admin-page ${temaPainel === "claro" ? "admin-theme-light" : "admin-theme-dark"}`}>
       <div className="app-container admin-container">
-        <header className="admin-header">
-          <p className="admin-eyebrow">Bella Salgadinhos</p>
-          <h1 className="admin-title">Painel do dono</h1>
-          <p className="admin-description">
-            Ajustes do dia a dia ficam no topo. O resto está nas seções abaixo (toque para abrir).
-          </p>
+        <header className="admin-header admin-header-with-theme">
+          <div>
+            <p className="admin-eyebrow">Bella Salgadinhos</p>
+            <h1 className="admin-title">Painel do dono</h1>
+            <p className="admin-description">
+              Ajustes do dia a dia ficam no topo. O resto está nas seções abaixo (toque para abrir).
+            </p>
+          </div>
+          <button type="button" className="admin-theme-toggle" onClick={() => setTemaPainel((atual) => atual === "escuro" ? "claro" : "escuro")} aria-label={temaPainel === "escuro" ? "Ativar tema claro" : "Ativar tema escuro"} title={temaPainel === "escuro" ? "Ativar tema claro" : "Ativar tema escuro"}>
+            <span aria-hidden="true">{temaPainel === "escuro" ? "☀️" : "🌙"}</span>
+            <span>{temaPainel === "escuro" ? "Modo claro" : "Modo escuro"}</span>
+          </button>
         </header>
 
         {msg ? (
@@ -1254,7 +1268,7 @@ function PainelConteudo({ password }: { password: string }) {
         ) : null}
 
         {telaBellaInteligencia ? (
-          <div role="dialog" aria-modal="true" aria-label="Bella Inteligência" style={{ position: "fixed", inset: 0, zIndex: 10000, overflowY: "auto", background: "#f5f7fb", color: "#182235", padding: "clamp(14px, 3vw, 30px)" }}>
+          <div className="bella-intelligence" role="dialog" aria-modal="true" aria-label="Bella Inteligência" style={{ position: "fixed", inset: 0, zIndex: 10000, overflowY: "auto", background: "#f5f7fb", color: "#182235", padding: "clamp(14px, 3vw, 30px)" }}>
             <div style={{ maxWidth: 1240, margin: "0 auto" }}>
               <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 24 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 13 }}>
