@@ -36,7 +36,7 @@ import { filtrarPedidosPorControleCozinha } from "@/lib/cozinha";
 export const Route = createFileRoute("/painel")({
   head: () => ({
     meta: [
-      { title: "Painel do dono | Bella Salgadinhos" },
+      { title: "Painel de Gestão | Bella Salgadinhos" },
       { name: "description", content: "Área restrita para gerenciar o cardápio da Bella Salgadinhos." },
       { property: "og:title", content: "Painel do dono | Bella Salgadinhos" },
       { property: "og:description", content: "Área restrita para gerenciar o cardápio." },
@@ -316,8 +316,8 @@ function Painel() {
         <div className="app-container admin-login-container">
           <div className="admin-login-mark" aria-hidden="true">BS</div>
           <p className="admin-eyebrow">Bella Salgadinhos</p>
-          <h1 className="admin-login-title">Área do dono</h1>
-          <p className="admin-login-desc">Acesse para gerenciar sua loja e seu cardápio.</p>
+          <h1 className="admin-login-title">Painel de Gestão</h1>
+          <p className="admin-login-desc">Acesse para gerenciar pedidos, cozinha, produtos e configurações da loja.</p>
           <form onSubmit={entrar} style={card} className="admin-login-card">
             <label className="admin-field-label" htmlFor="admin-password">Senha de acesso</label>
             <input
