@@ -500,7 +500,8 @@ function PainelConteudo({ password }: { password: string }) {
       .filter((pedido: any) => pedido.order_mode === "agendado" && pedido.scheduled_time)
       .forEach((pedido: any) => {
         const hora = String(pedido.scheduled_time).slice(0, 2).padStart(2, "0") + ":00";
-        const atual = mapa.get(hora) ?? { pedidos: 0, pacotes: 0, centos: 0 };
+        const chave = String(pedido.scheduled_date ?? "") + "|" + hora;
+        const atual = mapa.get(chave) ?? { pedidos: 0, pacotes: 0, centos: 0 };
         atual.pedidos += 1;
         (Array.isArray(pedido.items) ? pedido.items : []).forEach((item: any) => {
           const quantidade = Math.max(0, Number(item.qty) || 0);
@@ -509,9 +510,9 @@ function PainelConteudo({ password }: { password: string }) {
           if (/meio.?cento|50\s*(unidades|unid)?/.test(tamanho)) atual.centos += quantidade * 0.5;
           else if (/cento|100\s*(unidades|unid)?/.test(tamanho)) atual.centos += quantidade;
         });
-        mapa.set(hora, atual);
+        mapa.set(chave, atual);
       });
-    return [...mapa.entries()].sort(([horaA], [horaB]) => horaA.localeCompare(horaB));
+    return [...mapa.entries()].sort(([chaveA], [chaveB]) => chaveA.localeCompare(chaveB));
   })();
   function prioridadeCozinha(p: any) {
     const imediato = p.order_mode !== "agendado";
@@ -1686,16 +1687,19 @@ function PainelConteudo({ password }: { password: string }) {
               </div>
               <p style={{ ...dica, margin: "5px 0 10px" }}>Volume de pedidos previstos em cada horário. Centos equivalentes consideram cento = 1 e meio cento = 0,5.</p>
               {resumoQuantidadePorHora.length ? <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))", gap: 8 }}>
-                {resumoQuantidadePorHora.map(([hora, resumo]) => <div key={hora} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 10, padding: 11 }}>
+                {resumoQuantidadePorHora.map(([chave, resumo]) => {
+                  const [dataAgendada, hora] = chave.split("|");
+                  return <div key={chave} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 10, padding: 11 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                    <strong style={{ fontSize: "1.1rem", color: "var(--bs-ink)" }}>{hora}</strong>
+                    <div><strong style={{ fontSize: "1.1rem", color: "var(--bs-ink)" }}>{hora}</strong>{abaCozinha === "proximos" ? <div style={{ color: "var(--bs-muted)", fontSize: "0.68rem", marginTop: 2 }}>{dataAgendada.split("-").reverse().join("/")}</div> : null}</div>
                     <span style={{ fontSize: "0.7rem", color: "var(--bs-muted)" }}>{resumo.pedidos} {resumo.pedidos === 1 ? "pedido" : "pedidos"}</span>
                   </div>
                   <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
                     <span style={{ fontSize: "0.78rem", color: "var(--bs-ink)" }}><b>{resumo.pacotes}</b> pacotes</span>
                     <span style={{ fontSize: "0.78rem", color: "var(--bs-brand)" }}><b>{Number.isInteger(resumo.centos) ? resumo.centos : resumo.centos.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}</b> centos equiv.</span>
                   </div>
-                </div>)}
+                </div>;
+                })}
               </div> : <p style={{ ...dica, margin: 0 }}>Não há pedidos agendados com horário definido neste período.</p>}
             </section>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 285px), 1fr))", gap: 12, alignItems: "start", paddingBottom: 8 }}>
