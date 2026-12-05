@@ -371,6 +371,37 @@ export const fetchOrdersReport = createServerFn({ method: "POST" })
   });
 
 
+// A cozinha continua usando a senha normal do Painel de Gestão.
+// O relatório financeiro, separado no Painel do Dono, usa outra autenticação.
+const kitchenOrdersSchema = z.object({
+  password: z.string().min(1).max(100),
+  startDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+  endDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+});
+
+export const fetchKitchenOrders = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => kitchenOrdersSchema.parse(d))
+  .handler(async ({ data }) => {
+    checkPassword(data.password);
+    if (data.endDate < data.startDate) {
+      throw new Error("A data final não pode ser anterior à data inicial.");
+    }
+    const db = await admin();
+    const { data: rows, error, count } = await db
+      .from("orders")
+      .select(
+        "id, created_at, customer_name, customer_phone, order_type, order_mode, scheduled_date, scheduled_time, payment_method, payment_confirmed, change_for, cep, address, distance_km, distance_estimated, delivery_fee, surcharge, subtotal, total, items, status, ready_at, dispatched_at, completed_at",
+        { count: "exact" },
+      )
+      .gte("scheduled_date", data.startDate)
+      .lt("scheduled_date", nextDateISO(data.endDate))
+      .order("created_at", { ascending: false })
+      .range(0, 4999);
+    if (error) throw new Error("Não foi possível carregar os pedidos da cozinha: " + error.message);
+    return { orders: rows ?? [], totalCount: count ?? 0, truncated: (count ?? 0) > 5000 };
+  });
+
+
 const archiveUnconfirmedOrdersSchema = z.object({
   password: z.string(),
   orderIds: z.array(z.string().uuid()).max(5000),
