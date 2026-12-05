@@ -23,6 +23,7 @@ import {
   loginOwnerPanel,
   getKitchenControlStart,
   cancelOrderFromReport,
+  cancelOrderFromKitchen,
   deleteOrderFromKitchen,
   updateOrderStatus,
   updateOrderPayment,
@@ -365,6 +366,7 @@ function PainelConteudo({ password }: { password: string }) {
   const doSetClosedOrderSlot = useServerFn(setClosedOrderSlot);
   const doLoginOwnerPanel = useServerFn(loginOwnerPanel);
   const doCancelOrderFromReport = useServerFn(cancelOrderFromReport);
+  const doCancelOrderFromKitchen = useServerFn(cancelOrderFromKitchen);
   const doDeleteOrderFromKitchen = useServerFn(deleteOrderFromKitchen);
 
   const [telaPainelDono, setTelaPainelDono] = useState(false);
@@ -432,6 +434,7 @@ function PainelConteudo({ password }: { password: string }) {
   const [edicaoData, setEdicaoData] = useState(hojeISO());
   const [edicaoHora, setEdicaoHora] = useState("08:00");
   const [edicaoPagamento, setEdicaoPagamento] = useState("Pix");
+  const [edicaoQuantidades, setEdicaoQuantidades] = useState<number[]>([]);
   const [salvandoEdicao, setSalvandoEdicao] = useState(false);
   const doArchiveUnconfirmedOrders = useServerFn(archiveUnconfirmedOrders);
   const [abaCozinha, setAbaCozinha] = useState<"hoje" | "amanha" | "proximos">("hoje");
@@ -681,6 +684,7 @@ function PainelConteudo({ password }: { password: string }) {
     setEdicaoData(/^\d{4}-\d{2}-\d{2}$/.test(String(pedido.scheduled_date ?? "")) ? pedido.scheduled_date : hojeISO());
     setEdicaoHora(/^([01]\d|2[0-3]):[0-5]\d$/.test(String(pedido.scheduled_time ?? "")) ? pedido.scheduled_time : "08:00");
     setEdicaoPagamento(textoPagamento(pedido.payment_method));
+    setEdicaoQuantidades((Array.isArray(pedido.items) ? pedido.items : []).map((item: any) => Math.max(0, Number(item.qty) || 0)));
   }
   async function salvarEdicaoPedido() {
     if (!pedidoEmEdicao || salvandoEdicao) return;
@@ -694,10 +698,11 @@ function PainelConteudo({ password }: { password: string }) {
         scheduledDate: edicaoData,
         scheduledTime: edicaoHora,
         paymentMethod: edicaoPagamento as "Pix" | "Dinheiro" | "Cartão",
+        itemQuantities: edicaoQuantidades,
       } });
       setPedidoEmEdicao(null);
       await Promise.all([atualizarCozinha(), atualizarRelatorio()]);
-      flash("Pedido atualizado. Horário, pagamento e valores foram recalculados.");
+      flash("Pedido atualizado. Produtos, quantidades, horário, pagamento e valores foram recalculados.");
     } catch (e) {
       alert(explicarErro(e));
     } finally {
@@ -805,9 +810,9 @@ function PainelConteudo({ password }: { password: string }) {
     const identificacao = String(pedido.id).slice(0, 8).toUpperCase();
     if (!confirm(`Cancelar o pedido #${identificacao} de ${pedido.customer_name || "cliente"}? Ele será retirado da cozinha, mas continuará salvo no histórico do Supabase.`)) return;
     try {
-      await doCancelOrderFromReport({ data: { ownerPassword: senhaDonoValidada, orderId: String(pedido.id) } });
+      await doCancelOrderFromKitchen({ data: { password, orderId: String(pedido.id) } });
       await Promise.all([atualizarCozinha(), atualizarRelatorio()]);
-      flash("Pedido cancelado e retirado da cozinha.");
+      flash("Pedido cancelado e retirado da cozinha. O registro foi preservado no histórico.");
     } catch (e) { flash(explicarErro(e), true); }
   }
   async function concluirGrupoCozinha(pedidos: any[], descricao: string) {
@@ -1838,7 +1843,18 @@ function PainelConteudo({ password }: { password: string }) {
                         {pedidoEmEdicao?.id === p.id ? <div role="dialog" aria-modal="true" aria-label="Editar pedido" style={{ position: "fixed", inset: 0, zIndex: 30000, background: "rgba(0,0,0,.68)", display: "grid", placeItems: "center", padding: 16 }}>
                           <div style={{ width: "min(100%, 430px)", background: "var(--bs-card)", color: "var(--bs-ink)", border: "1px solid var(--bs-line)", borderRadius: 16, padding: 18, boxShadow: "0 20px 60px rgba(0,0,0,.35)" }}>
                             <h3 style={{ margin: "0 0 5px", fontSize: "1.05rem" }}>Editar pedido #{String(p.id).slice(0,8).toUpperCase()}</h3>
-                            <p style={{ ...dica, marginBottom: 14 }}>Altere o agendamento ou a forma de pagamento. Os produtos e observações serão preservados.</p>
+                            <p style={{ ...dica, marginBottom: 14 }}>Altere os produtos, quantidades, agendamento e forma de pagamento. O sistema recalcula os valores e atualiza o relatório.</p>
+                            <div style={{ maxHeight: 210, overflowY: "auto", border: "1px solid var(--bs-line)", borderRadius: 10, padding: 10, marginBottom: 12 }}>
+                              <strong style={{ display: "block", fontSize: ".8rem", marginBottom: 8 }}>Produtos do pedido</strong>
+                              {(Array.isArray(p.items) ? p.items : []).map((item: any, index: number) => <div key={index} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 86px", alignItems: "center", gap: 8, padding: "7px 0", borderBottom: index === p.items.length - 1 ? 0 : "1px solid var(--bs-line)" }}>
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontSize: ".8rem", fontWeight: 800, overflowWrap: "anywhere" }}>{item.name}</div>
+                                  <div style={{ fontSize: ".7rem", color: "var(--bs-muted)" }}>{item.sizeLabel || "Item"} · {money(Number(item.unitPrice ?? item.unit_price) || 0)} cada</div>
+                                </div>
+                                <input aria-label={"Quantidade de " + item.name} type="number" min="0" max="999" step="1" value={edicaoQuantidades[index] ?? 0} onChange={e => setEdicaoQuantidades(prev => prev.map((q, i) => i === index ? Math.max(0, Math.min(999, Number(e.target.value) || 0)) : q))} style={{ ...input, margin: 0, padding: 8, textAlign: "center" }}/>
+                              </div>)}
+                              <p style={{ ...dica, margin: "8px 0 0" }}>Use 0 para remover um produto. Para acrescentar unidades, aumente a quantidade. Os sabores e observações desse item serão mantidos.</p>
+                            </div>
                             <label style={{ display: "block", fontSize: ".78rem", fontWeight: 800, marginBottom: 5 }}>Tipo de pedido</label>
                             <select value={edicaoModo} onChange={e => setEdicaoModo(e.target.value as "agora" | "agendado")} style={input}>
                               <option value="agendado">Agendado</option><option value="agora">Imediato</option>
