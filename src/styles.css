@@ -2640,3 +2640,65 @@
 .bella.menu-page .ember-product-card.is-disabled .ember-product-cta{color:#555!important}
 .bella.menu-page .ember-product-card.is-disabled .product-unavailable{position:absolute;z-index:2;top:10px;left:10px;padding:7px 11px;border:1px solid #777;border-radius:8px;background:#444!important;color:#fff!important;font-size:.68rem;font-weight:900;letter-spacing:.06em;text-transform:uppercase}
 .bella.menu-page .ember-product-card.is-disabled .product-add{display:none!important}
+
+
+/* Preferência visual do painel administrativo: tema salvo por dispositivo. */
+.bella.admin-page.admin-theme-light{
+  background:radial-gradient(ellipse at 50% 0%,#dbeafe 0,transparent 34rem),#f3f6fb!important;
+  color:#263449!important;color-scheme:light;
+}
+.bella.admin-page.admin-theme-light .admin-header{
+  border-color:#d8e2ef!important;
+  background:linear-gradient(125deg,#ffffff,#edf3fa 78%)!important;
+  box-shadow:0 16px 42px #233b5712!important;
+}
+.bella.admin-page.admin-theme-light .admin-eyebrow{color:#52718f!important}
+.bella.admin-page.admin-theme-light .admin-title{color:#1e293b!important}
+.bella.admin-page.admin-theme-light .admin-description{color:#64748b!important}
+.bella.admin-page.admin-theme-light .admin-quick-card,
+.bella.admin-page.admin-theme-light details,
+.bella.admin-page.admin-theme-light section,
+.bella.admin-page.admin-theme-light .admin-message{
+  border-color:#dce5ef!important;background:#fff!important;color:#334155!important;
+  box-shadow:0 8px 24px #233b570b!important;
+}
+.bella.admin-page.admin-theme-light details>summary,
+.bella.admin-page.admin-theme-light .admin-section-heading{color:#476985!important}
+.bella.admin-page.admin-theme-light details[open]>summary{border-bottom-color:#e5ebf2!important}
+.bella.admin-page.admin-theme-light details>div{color:#334155!important}
+.bella.admin-page.admin-theme-light input:not([type=checkbox]),
+.bella.admin-page.admin-theme-light textarea,
+.bella.admin-page.admin-theme-light select{
+  border-color:#d5dfeb!important;background:#fff!important;color:#263449!important;
+}
+.bella.admin-page.admin-theme-light input::placeholder,
+.bella.admin-page.admin-theme-light textarea::placeholder{color:#94a3b8!important}
+.bella.admin-page.admin-theme-light button[style*="background"],
+.bella.admin-page.admin-theme-light .admin-login-button{
+  border-color:#557b9d!important;background:#557b9d!important;color:#fff!important;
+}
+.bella.admin-page.admin-theme-light button[style*="background: transparent"],
+.bella.admin-page.admin-theme-light button[style*="background-color: transparent"]{
+  border-color:#d6e0eb!important;background:#f8fafc!important;color:#48647f!important;
+}
+.bella.admin-page.admin-theme-light .admin-theme-toggle{
+  border-color:#d7e1ec!important;background:#fff!important;color:#334155!important;
+}
+.bella.admin-page .admin-header-with-theme{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.bella.admin-page .admin-theme-toggle{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;
+  padding:9px 13px;border:1px solid #ffffff2b;border-radius:999px;
+  background:#ffffff12;color:#f3f6fb;font-size:.78rem;font-weight:800;cursor:pointer;
+  box-shadow:none!important;white-space:nowrap;
+}
+.bella.admin-page .admin-theme-toggle span:first-child{font-size:1rem}
+.bella.admin-page.admin-theme-light .admin-theme-toggle:hover{filter:brightness(.97)!important}
+.bella.admin-page .bella-intelligence{background:#f4f7fb!important;color:#263449!important}
+.bella.admin-page .bella-intelligence [style*="#a96f52"],
+.bella.admin-page .bella-intelligence [style*="#95634b"],
+.bella.admin-page .bella-intelligence [style*="#bd8768"]{color:#52718f!important}
+.bella.admin-page .bella-intelligence [style*="linear-gradient(135deg,#bd8768"]{background:linear-gradient(135deg,#6f91ad,#52718f)!important;box-shadow:0 8px 22px #52718f20!important}
+.bella.admin-page .bella-intelligence [style*="#f6f1ec"]{background:#edf3f8!important;color:#52718f!important}
+.bella.admin-page .bella-intelligence [style*="#f1e9e3"]{background:#e8f0f7!important;color:#52718f!important}
+.bella.admin-page .bella-intelligence [style*="#e9edf4"]{background:#eaf0f6!important}
+.bella.admin-page .bella-intelligence [style*="#dbe2ec"]{border-color:#d8e2ec!important}
