@@ -338,7 +338,7 @@ export const fetchOrdersReport = createServerFn({ method: "POST" })
     const { data: rows, error, count } = await db
       .from("orders")
       .select(
-        "id, created_at, customer_name, customer_phone, order_type, order_mode, scheduled_date, scheduled_time, payment_method, change_for, cep, address, distance_km, distance_estimated, delivery_fee, surcharge, subtotal, total, items, status, ready_at, dispatched_at, completed_at",
+        "id, created_at, customer_name, customer_phone, order_type, order_mode, scheduled_date, scheduled_time, payment_method, payment_confirmed, change_for, cep, address, distance_km, distance_estimated, delivery_fee, surcharge, subtotal, total, items, status, ready_at, dispatched_at, completed_at",
         { count: "exact" },
       )
       .gte(colunaData, start)
@@ -402,6 +402,25 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
     const { error } = await db.from("orders").update(atualizacao).eq("id", data.orderId);
     if (error) throw new Error("Não foi possível atualizar a etapa do pedido: " + error.message);
     return { ok: true };
+  });
+
+const updateOrderPaymentSchema = z.object({
+  password: z.string(),
+  orderId: z.string().uuid(),
+  paymentConfirmed: z.boolean(),
+});
+
+export const updateOrderPayment = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => updateOrderPaymentSchema.parse(d))
+  .handler(async ({ data }) => {
+    checkPassword(data.password);
+    const db = await admin();
+    const { error } = await db
+      .from("orders")
+      .update({ payment_confirmed: data.paymentConfirmed })
+      .eq("id", data.orderId);
+    if (error) throw new Error("Não foi possível atualizar a confirmação do pagamento: " + error.message);
+    return { ok: true, paymentConfirmed: data.paymentConfirmed };
   });
 
 const setOrderCanceledSchema = z.object({ password: z.string(), orderId: z.string().min(1) });
