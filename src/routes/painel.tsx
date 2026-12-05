@@ -1322,8 +1322,34 @@ function PainelConteudo({ password }: { password: string }) {
         ) : null}
 
         {telaBellaInteligencia ? (
-          <div className="bella-intelligence" role="dialog" aria-modal="true" aria-label="Bella Inteligência" style={{ position: "fixed", inset: 0, zIndex: 10000, overflowY: "auto", background: "#faf7f4", color: "#403229", padding: "clamp(14px, 3vw, 30px)" }}>
+          <div className="bella-intelligence" data-theme={temaPainel} role="dialog" aria-modal="true" aria-label="Bella Inteligência" style={{ position: "fixed", inset: 0, zIndex: 10000, overflowY: "auto", background: "#faf7f4", color: "#403229", padding: "clamp(14px, 3vw, 30px)" }}>
             <div style={{ maxWidth: 1240, margin: "0 auto" }}>
+            <style>{`
+              .bella-intelligence[data-theme="escuro"] { background: #171717 !important; color: #f5f5f4 !important; }
+              .bella-intelligence[data-theme="escuro"] h1,
+              .bella-intelligence[data-theme="escuro"] h2,
+              .bella-intelligence[data-theme="escuro"] h3,
+              .bella-intelligence[data-theme="escuro"] b,
+              .bella-intelligence[data-theme="escuro"] strong,
+              .bella-intelligence[data-theme="escuro"] article > div > div,
+              .bella-intelligence[data-theme="escuro"] section > div > div { color: #f5f5f4 !important; }
+              .bella-intelligence[data-theme="escuro"] p,
+              .bella-intelligence[data-theme="escuro"] small,
+              .bella-intelligence[data-theme="escuro"] section span,
+              .bella-intelligence[data-theme="escuro"] article span { color: #d6d3d1 !important; }
+              .bella-intelligence[data-theme="escuro"] article,
+              .bella-intelligence[data-theme="escuro"] section,
+              .bella-intelligence[data-theme="escuro"] .bella-dark-card { background: #262626 !important; border-color: #404040 !important; box-shadow: 0 5px 18px #00000030 !important; }
+              .bella-intelligence[data-theme="escuro"] button { border-color: #525252 !important; }
+              .bella-intelligence[data-theme="escuro"] button:not([aria-label]) { color: #f5f5f4; }
+              .bella-intelligence[data-theme="escuro"] [style*="background: white"],
+              .bella-intelligence[data-theme="escuro"] [style*="background: \"white\""] { background: #333333 !important; }
+              .bella-intelligence[data-theme="escuro"] [style*="#eee"],
+              .bella-intelligence[data-theme="escuro"] [style*="#f1"],
+              .bella-intelligence[data-theme="escuro"] [style*="#f3"],
+              .bella-intelligence[data-theme="escuro"] [style*="#e9"],
+              .bella-intelligence[data-theme="escuro"] [style*="#e5"] { border-color: #404040 !important; }
+            `}</style>
               <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 24 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 13 }}>
                   <div style={{ width: 48, height: 48, borderRadius: 15, display: "grid", placeItems: "center", background: "linear-gradient(135deg,#bd8768,#a96f52)", color: "white", fontSize: 23, boxShadow: "0 8px 22px #bd876838" }}>✦</div>
@@ -1333,7 +1359,12 @@ function PainelConteudo({ password }: { password: string }) {
                     <p style={{ margin: 0, color: "#78685d", fontSize: 13 }}>Sua operação em um só lugar. Dados atualizados automaticamente.</p>
                   </div>
                 </div>
-                <button type="button" onClick={() => setTelaBellaInteligencia(false)} style={{ border: "1px solid #dbe2ec", borderRadius: 12, background: "white", color: "#66564b", padding: "11px 16px", fontWeight: 800, cursor: "pointer" }}>← Voltar ao painel</button>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <button type="button" onClick={() => setTemaPainel((atual) => atual === "escuro" ? "claro" : "escuro")} aria-label={temaPainel === "escuro" ? "Ativar tema claro" : "Ativar tema escuro"} title={temaPainel === "escuro" ? "Ativar tema claro" : "Ativar tema escuro"} style={{ border: "1px solid #dbe2ec", borderRadius: 12, background: temaPainel === "escuro" ? "#fff7ed" : "#292524", color: temaPainel === "escuro" ? "#9a3412" : "#fef3c7", padding: "11px 14px", fontWeight: 800, cursor: "pointer" }}>
+                    {temaPainel === "escuro" ? "☀️ Modo claro" : "🌙 Modo escuro"}
+                  </button>
+                  <button type="button" onClick={() => setTelaBellaInteligencia(false)} style={{ border: "1px solid #dbe2ec", borderRadius: 12, background: "white", color: "#66564b", padding: "11px 16px", fontWeight: 800, cursor: "pointer" }}>← Voltar ao painel</button>
+                </div>
               </header>
 
               <section style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
