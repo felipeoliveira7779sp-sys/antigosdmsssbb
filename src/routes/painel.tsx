@@ -1322,7 +1322,7 @@ function PainelConteudo({ password }: { password: string }) {
         ) : null}
 
         {telaBellaInteligencia ? (
-          <div className="bella-intelligence" data-theme={temaPainel} role="dialog" aria-modal="true" aria-label="Bella Inteligência" style={{ position: "fixed", inset: 0, zIndex: 10000, overflowY: "auto", background: "#faf7f4", color: "#403229", padding: "clamp(14px, 3vw, 30px)" }}>
+          <div className="bella-intelligence" data-theme={temaPainel} role="dialog" aria-modal="true" aria-label="Bella Inteligência" style={{ position: "fixed", inset: 0, zIndex: 10000, overflowY: "auto", background: temaPainel === "escuro" ? "#171717" : "#faf7f4", color: temaPainel === "escuro" ? "#f5f5f4" : "#403229", padding: "clamp(14px, 3vw, 30px)" }}>
             <div style={{ maxWidth: 1240, margin: "0 auto" }}>
             <style>{`
               .bella-intelligence[data-theme="escuro"] { background: #171717 !important; color: #f5f5f4 !important; }
@@ -1373,6 +1373,36 @@ function PainelConteudo({ password }: { password: string }) {
               .bella-intelligence[data-theme="escuro"] button[style*="background: #f"] {
                 color: #f5f5f4 !important;
               }
+              /* Contraste consistente para textos e superfícies que usam estilos inline. */
+              .bella-intelligence[data-theme="escuro"] [style*="color: #403"],
+              .bella-intelligence[data-theme="escuro"] [style*="color: #493"],
+              .bella-intelligence[data-theme="escuro"] [style*="color: #665"],
+              .bella-intelligence[data-theme="escuro"] [style*="color: #786"],
+              .bella-intelligence[data-theme="escuro"] [style*="color: #8b7"],
+              .bella-intelligence[data-theme="escuro"] [style*="color: rgb(64"],
+              .bella-intelligence[data-theme="escuro"] [style*="color: rgb(73"] { color: #e5e5e5 !important; }
+              .bella-intelligence[data-theme="escuro"] [style*="background: white"],
+              .bella-intelligence[data-theme="escuro"] [style*="background:white"],
+              .bella-intelligence[data-theme="escuro"] [style*="background: #faf"],
+              .bella-intelligence[data-theme="escuro"] [style*="background: #f6"],
+              .bella-intelligence[data-theme="escuro"] [style*="background: #f1"],
+              .bella-intelligence[data-theme="escuro"] [style*="background: #eee"],
+              .bella-intelligence[data-theme="escuro"] [style*="background: #ecf"],
+              .bella-intelligence[data-theme="escuro"] [style*="background: #e9"] {
+                background: #303030 !important;
+                border-color: #484848 !important;
+              }
+              .bella-intelligence[data-theme="escuro"] header button[style*="background: white"] {
+                background: #303030 !important;
+                color: #f5f5f4 !important;
+              }
+              .bella-intelligence[data-theme="escuro"] h1,
+              .bella-intelligence[data-theme="escuro"] h2,
+              .bella-intelligence[data-theme="escuro"] h3,
+              .bella-intelligence[data-theme="escuro"] p,
+              .bella-intelligence[data-theme="escuro"] span,
+              .bella-intelligence[data-theme="escuro"] b,
+              .bella-intelligence[data-theme="escuro"] strong { text-shadow: none; }
             `}</style>
               <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 24 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 13 }}>
