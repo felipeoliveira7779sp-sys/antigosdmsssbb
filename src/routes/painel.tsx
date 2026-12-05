@@ -17,6 +17,7 @@ import {
   deleteCategory,
   deleteProduct,
   fetchOrdersReport,
+  loginOwnerPanel,
   getKitchenControlStart,
   cancelOrderFromReport,
   deleteOrderFromKitchen,
@@ -355,9 +356,15 @@ function PainelConteudo({ password }: { password: string }) {
   const doDeleteProduct = useServerFn(deleteProduct);
   const doUpload = useServerFn(uploadImage);
   const doFetchOrdersReport = useServerFn(fetchOrdersReport);
+  const doLoginOwnerPanel = useServerFn(loginOwnerPanel);
   const doCancelOrderFromReport = useServerFn(cancelOrderFromReport);
   const doDeleteOrderFromKitchen = useServerFn(deleteOrderFromKitchen);
 
+  const [telaPainelDono, setTelaPainelDono] = useState(false);
+  const [senhaDono, setSenhaDono] = useState("");
+  const [senhaDonoErro, setSenhaDonoErro] = useState("");
+  const [senhaDonoCarregando, setSenhaDonoCarregando] = useState(false);
+  const [senhaDonoValidada, setSenhaDonoValidada] = useState("");
   const [tipoFiltroData, setTipoFiltroData] = useState<"pedido" | "agendada">("pedido");
   const [ordemAgendamento, setOrdemAgendamento] = useState<"asc" | "desc">("asc");
   const [periodoInicio, setPeriodoInicio] = useState(() => hojeISO());
@@ -367,9 +374,9 @@ function PainelConteudo({ password }: { password: string }) {
   const dataInicioAtiva = tipoFiltroData === "pedido" ? periodoInicio : agendadaInicio;
   const dataFimAtiva = tipoFiltroData === "pedido" ? periodoFim : agendadaFim;
   const { data: relatorio, isLoading: carregandoRelatorio, error: erroRelatorio, refetch: atualizarRelatorio } = useQuery({
-    queryKey: ["orders-report", password, tipoFiltroData, dataInicioAtiva, dataFimAtiva],
-    queryFn: () => doFetchOrdersReport({ data: { password, startDate: dataInicioAtiva, endDate: dataFimAtiva, dateField: tipoFiltroData } }),
-    enabled: Boolean(password && dataInicioAtiva && dataFimAtiva && dataFimAtiva >= dataInicioAtiva),
+    queryKey: ["orders-report-owner", senhaDonoValidada, tipoFiltroData, dataInicioAtiva, dataFimAtiva],
+    queryFn: () => doFetchOrdersReport({ data: { ownerPassword: senhaDonoValidada, startDate: dataInicioAtiva, endDate: dataFimAtiva, dateField: tipoFiltroData } }),
+    enabled: Boolean(telaPainelDono && senhaDonoValidada && dataInicioAtiva && dataFimAtiva && dataFimAtiva >= dataInicioAtiva),
   });
 
   const [telaCozinha, setTelaCozinha] = useState(false);
@@ -713,7 +720,7 @@ function PainelConteudo({ password }: { password: string }) {
     const identificacao = String(pedido.id).slice(0, 8).toUpperCase();
     if (!confirm(`Cancelar o pedido #${identificacao} de ${pedido.customer_name || "cliente"}? Ele será retirado da cozinha, mas continuará salvo no histórico do Supabase.`)) return;
     try {
-      await doCancelOrderFromReport({ data: { password, orderId: String(pedido.id) } });
+      await doCancelOrderFromReport({ data: { ownerPassword: senhaDonoValidada, orderId: String(pedido.id) } });
       await Promise.all([atualizarCozinha(), atualizarRelatorio()]);
       flash("Pedido cancelado e retirado da cozinha.");
     } catch (e) { flash(explicarErro(e), true); }
@@ -1264,15 +1271,38 @@ function PainelConteudo({ password }: { password: string }) {
     }
   }
 
+  async function entrarPainelDono(e: React.FormEvent) {
+    e.preventDefault();
+    setSenhaDonoErro("");
+    setSenhaDonoCarregando(true);
+    try {
+      await doLoginOwnerPanel({ data: { password: senhaDono } });
+      setSenhaDonoValidada(senhaDono);
+      setTelaPainelDono(true);
+      setSenhaDono("");
+    } catch (error) {
+      setSenhaDonoErro(explicarErro(error));
+    } finally {
+      setSenhaDonoCarregando(false);
+    }
+  }
+
+  function sairPainelDono() {
+    setTelaPainelDono(false);
+    setSenhaDonoValidada("");
+    setSenhaDono("");
+    setSenhaDonoErro("");
+  }
+
   const semPonto = store !== null && (store.store_lat === null || store.store_lon === null);
 
   return (
-    <div className={`bella st-body admin-page ${temaPainel === "claro" ? "admin-theme-light" : "admin-theme-dark"}`}>
+    <div className={`bella st-body admin-page ${temaPainel === "claro" ? "admin-theme-light" : "admin-theme-dark"} ${telaPainelDono ? "owner-report-mode" : ""}`}>
       <div className="app-container admin-container">
         <header className="admin-header admin-header-with-theme">
           <div>
             <p className="admin-eyebrow">Bella Salgadinhos</p>
-            <h1 className="admin-title">Painel do dono</h1>
+            <h1 className="admin-title">{telaPainelDono ? "Painel do Dono" : "Painel de Gestão"}</h1>
             <p className="admin-description">
               Ajustes do dia a dia ficam no topo. O resto está nas seções abaixo (toque para abrir).
             </p>
@@ -1620,7 +1650,7 @@ function PainelConteudo({ password }: { password: string }) {
         </section>
 
         {/* ---------- Relatórios & vendas ---------- */}
-        <section className="admin-reports" style={{ ...secao, padding: 20 }}>
+        {telaPainelDono && senhaDonoValidada ? <section className="admin-reports owner-report-panel" style={{ ...secao, padding: 20 }}>
           <div style={{ padding: "0 0 14px" }}>
             <p className="admin-eyebrow" style={{ marginBottom: 5 }}>VISÃO DO NEGÓCIO</p>
             <h2 className="admin-section-heading" style={{ padding: 0, cursor: "default" }}>📊 Relatórios &amp; vendas</h2>
@@ -1716,7 +1746,7 @@ function PainelConteudo({ password }: { password: string }) {
               </details>
             </>
           ) : null}
-        </section>
+        </section> : null}
 
         {/* ---------- Dados da loja ---------- */}
         {store ? (
@@ -2006,9 +2036,23 @@ function PainelConteudo({ password }: { password: string }) {
           </div>
         </section>
 
-        <a href="/" className="owner-link">
-          Voltar ao cardápio
-        </a>
+        {telaPainelDono ? (
+          <button type="button" className="owner-link" style={{ background: "transparent", border: 0, cursor: "pointer", font: "inherit" }} onClick={sairPainelDono}>← Voltar ao Painel de Gestão</button>
+        ) : (
+          <>
+            <a href="/" className="owner-link">Voltar ao cardápio</a>
+            <details style={{ marginTop: 28, padding: "10px 0", borderTop: "1px solid var(--bs-line)", textAlign: "center" }}>
+              <summary style={{ cursor: "pointer", color: "var(--bs-muted)", fontSize: "0.72rem", listStyle: "none", userSelect: "none" }}>Acesso do proprietário</summary>
+              <form onSubmit={entrarPainelDono} style={{ ...card, marginTop: 12, textAlign: "left" }}>
+                <b style={{ display: "block", marginBottom: 8 }}>Painel reservado do dono</b>
+                <label style={dica} htmlFor="senha-painel-dono">Senha de acesso</label>
+                <input id="senha-painel-dono" type="password" inputMode="numeric" autoComplete="current-password" style={input} value={senhaDono} onChange={(e) => setSenhaDono(e.target.value)} placeholder="Digite a senha do proprietário" />
+                {senhaDonoErro ? <p className="admin-error">{senhaDonoErro}</p> : null}
+                <button type="submit" style={btn} disabled={senhaDonoCarregando || !senhaDono}>{senhaDonoCarregando ? "Validando..." : "Entrar no Painel do Dono"}</button>
+              </form>
+            </details>
+          </>
+        )}
       </div>
 
       {/* ---------- Editor de produto ---------- */}
