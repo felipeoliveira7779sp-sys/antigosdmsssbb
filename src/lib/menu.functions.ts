@@ -464,6 +464,7 @@ const updateOrderDetailsSchema = z.object({
   scheduledTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   paymentMethod: z.enum(["Pix", "Dinheiro", "Cartão"]),
   itemQuantities: z.array(z.number().int().min(0).max(999)).max(100),
+  items: z.array(orderItemSchema).min(1).max(100).optional(),
 });
 export const updateOrderDetails = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => updateOrderDetailsSchema.parse(d))
@@ -494,7 +495,7 @@ export const updateOrderDetails = createServerFn({ method: "POST" })
     if (data.itemQuantities.length !== itensOriginais.length) {
       throw new Error("A lista de produtos mudou. Atualize a cozinha e tente novamente.");
     }
-    const itensAtualizados = itensOriginais
+    const itensAtualizados = data.items ?? itensOriginais
       .map((item: any, index: number) => ({ ...item, qty: data.itemQuantities[index] }))
       .filter((item: any) => item.qty > 0);
     if (!itensAtualizados.length) throw new Error("O pedido precisa ter pelo menos um produto. Para desistência, use Cancelar pedido.");
