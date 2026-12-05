@@ -476,7 +476,10 @@ export const updateOrderDetails = createServerFn({ method: "POST" })
     if (["entregue", "cancelado", "sem_baixa"].includes(String(pedido.status))) {
       throw new Error("Não é possível editar um pedido finalizado, cancelado ou arquivado.");
     }
-    if (data.orderMode === "agendado") {
+    const mesmoHorarioAtual = pedido.order_mode === "agendado"
+      && String(pedido.scheduled_date) === data.scheduledDate
+      && String(pedido.scheduled_time ?? "").slice(0, 2) === data.scheduledTime.slice(0, 2);
+    if (data.orderMode === "agendado" && !mesmoHorarioAtual) {
       const { data: bloqueio, error: erroBloqueio } = await db.from("closed_order_slots")
         .select("scheduled_hour")
         .eq("scheduled_date", data.scheduledDate)
