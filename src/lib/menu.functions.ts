@@ -20,12 +20,16 @@ async function admin() {
 }
 
 async function checkOwnerPassword(password: string) {
-  const { createHash } = await import("node:crypto");
-  const hash = createHash("sha256").update(password).digest("hex");
-  const db = await admin();
-  const { data, error } = await db.from("owner_panel_auth").select("password_hash").eq("id", 1).maybeSingle();
-  if (error || !data?.password_hash) throw new Error("Não foi possível validar o acesso do proprietário.");
-  if (hash !== data.password_hash) throw new Error("Senha do painel do dono incorreta.");
+  const expected = process.env["OWNER_PANEL_PASSWORD"];
+  if (!expected) {
+    throw new Error("O acesso do Painel do Dono ainda não foi configurado. Defina OWNER_PANEL_PASSWORD nas variáveis de ambiente do projeto.");
+  }
+  const { timingSafeEqual } = await import("node:crypto");
+  const supplied = Buffer.from(password);
+  const configured = Buffer.from(expected);
+  if (supplied.length !== configured.length || !timingSafeEqual(supplied, configured)) {
+    throw new Error("Senha do Painel do Dono incorreta.");
+  }
 }
 
 const ownerPanelLoginSchema = z.object({ password: z.string().min(1).max(100) });
