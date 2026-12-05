@@ -498,15 +498,15 @@ export const cancelOrderFromReport = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-const closedOrderSlotsReadSchema = z.object({});
+const closedOrderSlotsReadSchema = z.object({ startDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/) });
 export const getClosedOrderSlots = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => closedOrderSlotsReadSchema.parse(d))
-  .handler(async () => {
+  .handler(async ({ data }) => {
     const db = await admin();
     const { data: rows, error } = await db
       .from("closed_order_slots")
       .select("scheduled_date, scheduled_hour")
-      .gte("scheduled_date", new Date().toISOString().slice(0, 10))
+      .gte("scheduled_date", data.startDate)
       .order("scheduled_date", { ascending: true });
     if (error) throw new Error("Não foi possível consultar os horários fechados: " + error.message);
     return rows ?? [];
