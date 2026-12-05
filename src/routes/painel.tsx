@@ -492,6 +492,27 @@ function PainelConteudo({ password }: { password: string }) {
     return [...mapa.entries()].sort((a, b) => b[1] - a[1]);
   }
   const resumoAbaCozinha = resumoProducaoCozinha(pedidosAbaCozinha);
+  // Consolida somente pedidos agendados por faixa de hora, para ajudar a
+  // visualizar a carga de produção/entrega sem misturar pedidos imediatos.
+  const resumoQuantidadePorHora = (() => {
+    const mapa = new Map<string, { pedidos: number; pacotes: number; centos: number }>();
+    pedidosAbaCozinha
+      .filter((pedido: any) => pedido.order_mode === "agendado" && pedido.scheduled_time)
+      .forEach((pedido: any) => {
+        const hora = String(pedido.scheduled_time).slice(0, 2).padStart(2, "0") + ":00";
+        const atual = mapa.get(hora) ?? { pedidos: 0, pacotes: 0, centos: 0 };
+        atual.pedidos += 1;
+        (Array.isArray(pedido.items) ? pedido.items : []).forEach((item: any) => {
+          const quantidade = Math.max(0, Number(item.qty) || 0);
+          atual.pacotes += quantidade;
+          const tamanho = String(item.sizeLabel ?? item.size_label ?? item.size ?? item.name ?? "").toLowerCase();
+          if (/meio.?cento|50\s*(unidades|unid)?/.test(tamanho)) atual.centos += quantidade * 0.5;
+          else if (/cento|100\s*(unidades|unid)?/.test(tamanho)) atual.centos += quantidade;
+        });
+        mapa.set(hora, atual);
+      });
+    return [...mapa.entries()].sort(([horaA], [horaB]) => horaA.localeCompare(horaB));
+  })();
   function prioridadeCozinha(p: any) {
     const imediato = p.order_mode !== "agendado";
     const horario = String(p.scheduled_time || "").slice(0, 5);
@@ -1657,6 +1678,25 @@ function PainelConteudo({ password }: { password: string }) {
                 {resumoAbaCozinha.map(([nome, qtd]) => <span key={nome} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 8, padding: "6px 9px", fontSize: "0.76rem" }}><b>{qtd}x</b> {nome}</span>)}
               </div> : <p style={{ ...dica, margin: "7px 0 0" }}>Nenhum item programado nesta data.</p>}
               <p style={{ ...dica, margin: "9px 0 0" }}>A contagem representa os pacotes/itens cadastrados nos pedidos, não a quantidade de salgadinhos individuais.</p>
+            </section>
+            <section aria-label="Quantidade de pedidos por hora" style={{ background: "var(--bs-surface-soft)", border: "1px solid var(--bs-line)", borderRadius: 12, padding: 12, marginBottom: 12 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <b style={{ fontSize: "0.9rem" }}>🕒 Quantidade agendada por hora</b>
+                <span style={{ color: "var(--bs-muted)", fontSize: "0.72rem" }}>{abaCozinha === "hoje" ? "Hoje" : abaCozinha === "amanha" ? "Amanhã" : "Próximos dias"}</span>
+              </div>
+              <p style={{ ...dica, margin: "5px 0 10px" }}>Volume de pedidos previstos em cada horário. Centos equivalentes consideram cento = 1 e meio cento = 0,5.</p>
+              {resumoQuantidadePorHora.length ? <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))", gap: 8 }}>
+                {resumoQuantidadePorHora.map(([hora, resumo]) => <div key={hora} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 10, padding: 11 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <strong style={{ fontSize: "1.1rem", color: "var(--bs-ink)" }}>{hora}</strong>
+                    <span style={{ fontSize: "0.7rem", color: "var(--bs-muted)" }}>{resumo.pedidos} {resumo.pedidos === 1 ? "pedido" : "pedidos"}</span>
+                  </div>
+                  <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
+                    <span style={{ fontSize: "0.78rem", color: "var(--bs-ink)" }}><b>{resumo.pacotes}</b> pacotes</span>
+                    <span style={{ fontSize: "0.78rem", color: "var(--bs-brand)" }}><b>{Number.isInteger(resumo.centos) ? resumo.centos : resumo.centos.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}</b> centos equiv.</span>
+                  </div>
+                </div>)}
+              </div> : <p style={{ ...dica, margin: 0 }}>Não há pedidos agendados com horário definido neste período.</p>}
             </section>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 285px), 1fr))", gap: 12, alignItems: "start", paddingBottom: 8 }}>
               {colunasCozinha.map((coluna) => (
