@@ -224,6 +224,59 @@ async function prepararImagem(
 // ---------------------------------------------------------------------
 // Login
 // ---------------------------------------------------------------------
+function escaparHtmlNota(valor: unknown) {
+  return String(valor ?? "").replace(/[&<>"']/g, (caractere) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[caractere] || caractere);
+}
+function imprimirNotaPedido(pedido: any) {
+  const formato = window.prompt("Formato da comanda térmica:\nDigite 80 para 80 mm ou 58 para 58 mm.", "80");
+  if (formato === null) return;
+  const mm = formato.trim() === "58" ? 58 : formato.trim() === "80" ? 80 : null;
+  if (!mm) { window.alert("Formato inválido. Escolha 58 ou 80 mm."); return; }
+  const janela = window.open("", "_blank", "width=420,height=720");
+  if (!janela) { window.alert("O navegador bloqueou a janela de impressão. Permita pop-ups para este site e tente novamente."); return; }
+  const entrega = pedido.order_type === "entrega";
+  const dataHora = pedido.created_at ? new Date(pedido.created_at).toLocaleString("pt-BR", { timeZone: "America/Rio_Branco" }) : "Não informado";
+  const agendamento = pedido.order_mode === "agendado" ? `${pedido.scheduled_date ? new Date(`${pedido.scheduled_date}T12:00:00`).toLocaleDateString("pt-BR") : "Data não informada"} às ${pedido.scheduled_time || "Horário não informado"}` : "Imediato";
+  const itens = Array.isArray(pedido.items) ? pedido.items : [];
+  const linhas = itens.map((item: any) => {
+    const opcoes = [
+      ...(Array.isArray(item.flavors) ? item.flavors : item.flavors ? [item.flavors] : []),
+      ...(item.singleFlavor ? [item.singleFlavor] : []),
+      ...(item.choices && typeof item.choices === "object" ? Object.entries(item.choices).map(([grupo, valor]) => `${grupo}: ${Array.isArray(valor) ? valor.join(", ") : valor}`) : []),
+      ...(Array.isArray(item.checklist) ? item.checklist : []),
+    ].filter(Boolean).map(String);
+    const detalhes = [item.sizeLabel, opcoes.length ? `Sabores/opções: ${opcoes.join(", ")}` : "", item.obs ? `Observação: ${item.obs}` : ""].filter(Boolean);
+    const qtd = Math.max(0, Number(item.qty) || 0);
+    const preco = Number(item.unitPrice ?? item.unit_price ?? 0);
+    return `<div class="item"><div class="linha"><b>${qtd}x ${escaparHtmlNota(item.name || "Produto")}</b>${preco > 0 ? `<b>${escaparHtmlNota(money(preco*qtd))}</b>` : ""}</div>${detalhes.map((d: string) => `<div class="detalhe">${escaparHtmlNota(d)}</div>`).join("")}</div>`;
+  }).join("");
+  const endereco = [pedido.address, pedido.neighborhood || pedido.bairro, pedido.address_number || pedido.numero, pedido.address_complement || pedido.complement, pedido.cep ? `CEP ${pedido.cep}` : ""].filter(Boolean).join(", ");
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Comanda ${escaparHtmlNota(String(pedido.id).slice(0,8).toUpperCase())}</title><style>
+  @page{size:${mm}mm auto;margin:3mm}*{box-sizing:border-box}body{width:${mm-6}mm;margin:0 auto;color:#000;font:12px/1.35 Arial,sans-serif}
+  h1{text-align:center;font-size:18px;margin:0 0 3px}.centro{text-align:center}.pequeno{font-size:10px}.linha{display:flex;justify-content:space-between;gap:6px}
+  .traco{border:0;border-top:1px dashed #000;margin:8px 0}.secao{font-weight:bold;margin-bottom:4px;text-transform:uppercase}
+  .item{padding:5px 0;border-bottom:1px dotted #777}.detalhe{font-size:11px;margin:2px 0 0 8px;overflow-wrap:anywhere}
+  .total{font-size:16px;font-weight:bold}.quebra{overflow-wrap:anywhere}@media screen{body{padding:5mm 0}}
+  </style></head><body>
+  <h1>BELLA SALGADINHOS</h1><div class="centro pequeno">COMANDA DE PEDIDO</div><hr class="traco">
+  <div class="centro"><b>PEDIDO #${escaparHtmlNota(String(pedido.id).slice(0,8).toUpperCase())}</b></div><div class="centro pequeno">Recebido: ${escaparHtmlNota(dataHora)}</div>
+  <hr class="traco"><div class="secao">Cliente</div><b>${escaparHtmlNota(pedido.customer_name || "Não informado")}</b><div>${escaparHtmlNota(pedido.customer_phone || "Telefone não informado")}</div>
+  <div class="linha"><span>Tipo</span><b>${entrega ? "ENTREGA" : "RETIRADA"}</b></div><div class="linha"><span>Agendamento</span><b>${escaparHtmlNota(agendamento)}</b></div>
+  ${entrega ? `<div class="quebra">${escaparHtmlNota(endereco || "Endereço não informado")}</div>${pedido.distance_km != null ? `<div>Distância: ~${escaparHtmlNota(Number(pedido.distance_km).toLocaleString("pt-BR"))} km</div>` : ""}` : ""}
+  <hr class="traco"><div class="secao">Itens do pedido</div>${linhas || "Itens não informados"}
+  <hr class="traco"><div class="secao">Pagamento</div><div class="linha"><span>Forma</span><b>${escaparHtmlNota(textoPagamento(pedido.payment_method))}</b></div>
+  ${pedido.change_for ? `<div class="linha"><span>Troco para</span><b>${escaparHtmlNota(pedido.change_for)}</b></div>` : ""}
+  <div class="linha"><span>Subtotal</span><b>${escaparHtmlNota(money(Number(pedido.subtotal || 0)))}</b></div>
+  ${entrega ? `<div class="linha"><span>Taxa de entrega</span><b>${escaparHtmlNota(money(Number(pedido.delivery_fee || 0)))}</b></div>` : ""}
+  ${Number(pedido.surcharge || 0)>0 ? `<div class="linha"><span>Taxa adicional</span><b>${escaparHtmlNota(money(Number(pedido.surcharge)))}</b></div>` : ""}
+  <hr class="traco"><div class="linha total"><span>TOTAL</span><span>${escaparHtmlNota(money(Number(pedido.total || 0)))}</span></div>
+  <hr class="traco"><div class="centro pequeno">Conferir itens e observações antes de preparar.</div>
+  <script>window.onload=()=>{window.focus();window.print();};<\/script></body></html>`;
+  janela.document.open(); janela.document.write(html); janela.document.close();
+}
+
 function Painel() {
   const [password, setPassword] = useState("");
   const [authed, setAuthed] = useState(false);
@@ -1482,6 +1535,7 @@ function PainelConteudo({ password }: { password: string }) {
                           {!itens.length ? <span style={{ fontSize: "0.72rem", color: "var(--bs-muted)" }}>Itens não informados</span> : null}
                         </div>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 9 }}>
+                          <button type="button" style={{ ...btnGhost, width: "100%", borderColor: "var(--bs-brand)", fontWeight: 800 }} onClick={() => imprimirNotaPedido(p)}>🖨️ Imprimir nota</button>
                           {coluna.status === "novo" ? <button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>Iniciar preparo</button> : null}
                           {coluna.status === "em_preparo" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "novo")}>← Voltar para novos</button><button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.72rem" }} onClick={() => void mudarStatusPedido(p, "pronto")}>Marcar pronto</button></> : null}
                           {coluna.status === "pronto" ? <><button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, "em_preparo")}>← Voltar para preparo</button>{p.order_type === "entrega" ? <button type="button" style={{ ...btnGhost, flex: 1, padding: "7px 8px", fontSize: "0.7rem", borderColor: "#16a34a", color: "#15803d" }} onClick={() => enviarPedidoMotoboyWhatsApp(p)}>Enviar ao motoboy pelo WhatsApp</button> : null}<button type="button" style={{ ...btn, flex: 1, padding: "7px 8px", fontSize: "0.7rem" }} onClick={() => void mudarStatusPedido(p, p.order_type === "entrega" ? "em_entrega" : "entregue")}>{p.order_type === "entrega" ? "✓ Confirmar saída para entrega" : "✓ Confirmar retirada"}</button></> : null}
