@@ -977,7 +977,7 @@ function PainelConteudo({ password }: { password: string }) {
   async function cancelarPedidoRelatorio(pedido: any) {
     if (!confirm(`Marcar o pedido de ${pedido.customer_name || "cliente"} como cancelado? Ele deixará de contar nos totais e nas exportações.`)) return;
     try {
-      await doCancelOrderFromReport({ data: { password, orderId: String(pedido.id) } });
+      await doCancelOrderFromReport({ data: { ownerPassword: senhaDonoValidada, orderId: String(pedido.id) } });
       flash("Pedido cancelado e retirado dos totais do relatório.");
       await atualizarRelatorio();
     } catch (e) { flash(explicarErro(e), true); }
@@ -1758,7 +1758,7 @@ function PainelConteudo({ password }: { password: string }) {
                   const fechado = horariosFechados.some((slot: any) => slot.scheduled_date === dataAgendada && slot.scheduled_hour === hora);
                   return <div key={chave} style={{ background: "var(--bs-card)", border: fechado ? "1px solid #dc6868" : "1px solid var(--bs-line)", borderRadius: 10, padding: 11 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                    <div><strong style={{ fontSize: "1.1rem", color: "var(--bs-ink)" }}>{hora}</strong>{abaCozinha === "proximos" ? <div style={{ color: "var(--bs-muted)", fontSize: "0.68rem", marginTop: 2 }}>{dataAgendada.split("-").reverse().join("/")}</div> : null}{fechado ? <div style={{ color: "#dc6868", fontSize: "0.68rem", fontWeight: 800, marginTop: 3 }}>HORÁRIO FECHADO PARA NOVOS PEDIDOS</div> : null}</div>
+                    <div><strong style={{ fontSize: "1.1rem", color: "var(--bs-ink)" }}>{hora}</strong>{abaCozinha === "proximos" ? <div style={{ color: "var(--bs-muted)", fontSize: "0.68rem", marginTop: 2 }}>{dataAgendada.split("-").reverse().join("/")}</div> : null}{fechado ? <div style={{ color: "#dc6868", fontSize: "0.68rem", fontWeight: 800, marginTop: 3 }}>HORÁRIO INDISPONÍVEL PARA NOVOS PEDIDOS</div> : null}</div>
                     <span style={{ fontSize: "0.7rem", color: "var(--bs-muted)" }}>{resumo.pedidos} {resumo.pedidos === 1 ? "pedido" : "pedidos"}</span>
                   </div>
                   <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
@@ -1774,7 +1774,7 @@ function PainelConteudo({ password }: { password: string }) {
                     } catch (erro) {
                       alert(erro instanceof Error ? erro.message : "Não foi possível alterar a disponibilidade desse horário.");
                     }
-                  }}>{fechado ? "↩ Reabrir horário" : "🔒 Fechar horário"}</button>
+                  }}>{fechado ? "↩ Reabrir horário" : "⛔ Marcar indisponível"}</button>
                 </div>;
                 })}
               </div> : <p style={{ ...dica, margin: 0 }}>Não há pedidos agendados com horário definido neste período.</p>}
