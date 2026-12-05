@@ -1322,10 +1322,25 @@ function PainelConteudo({ password }: { password: string }) {
         ) : null}
 
         {telaBellaInteligencia ? (
-          <div className="bella-intelligence" data-theme={temaPainel} role="dialog" aria-modal="true" aria-label="Bella Inteligência" style={{ position: "fixed", inset: 0, zIndex: 10000, overflowY: "auto", background: temaPainel === "escuro" ? "#171717" : "#faf7f4", color: temaPainel === "escuro" ? "#f5f5f4" : "#403229", padding: "clamp(14px, 3vw, 30px)" }}>
+          <div className="bella-intelligence" data-theme={temaPainel} role="dialog" aria-modal="true" aria-label="Bella Inteligência" style={{ position: "fixed", inset: 0, zIndex: 10000, overflowY: "auto", background: temaPainel === "escuro" ? "#171717" : "#faf7f4", backgroundColor: temaPainel === "escuro" ? "#171717" : "#faf7f4", backgroundImage: "none", color: temaPainel === "escuro" ? "#f5f5f4" : "#403229", minHeight: "100vh", padding: "clamp(14px, 3vw, 30px)" }}>
             <div style={{ maxWidth: 1240, margin: "0 auto" }}>
             <style>{`
               .bella-intelligence[data-theme="escuro"] { background: #171717 !important; color: #f5f5f4 !important; }
+              .bella-intelligence[data-theme="escuro"] {
+                background-color: #171717 !important;
+                background-image: none !important;
+                color: #f5f5f4 !important;
+                min-height: 100vh !important;
+                isolation: isolate;
+              }
+              .bella-intelligence[data-theme="escuro"]::before {
+                content: "";
+                position: fixed;
+                inset: 0;
+                z-index: -1;
+                background: #171717 !important;
+                pointer-events: none;
+              }
               .bella-intelligence[data-theme="escuro"] h1,
               .bella-intelligence[data-theme="escuro"] h2,
               .bella-intelligence[data-theme="escuro"] h3,
