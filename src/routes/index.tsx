@@ -98,7 +98,7 @@ function Cardapio() {
   const doGetClosedOrderSlots = useServerFn(getClosedOrderSlots);
   const { data: horariosFechados = [] } = useQuery({
     queryKey: ["closed-order-slots"],
-    queryFn: () => doGetClosedOrderSlots({ data: {} }),
+    queryFn: () => doGetClosedOrderSlots({ data: { startDate: dataLocalRioBranco() } }),
     refetchInterval: 10000,
     refetchIntervalInBackground: true,
   });
