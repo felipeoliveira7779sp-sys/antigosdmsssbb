@@ -18,6 +18,8 @@ import {
   deleteProduct,
   fetchOrdersReport,
   fetchKitchenOrders,
+  getClosedOrderSlots,
+  setClosedOrderSlot,
   loginOwnerPanel,
   getKitchenControlStart,
   cancelOrderFromReport,
@@ -358,6 +360,8 @@ function PainelConteudo({ password }: { password: string }) {
   const doUpload = useServerFn(uploadImage);
   const doFetchOrdersReport = useServerFn(fetchOrdersReport);
   const doFetchKitchenOrders = useServerFn(fetchKitchenOrders);
+  const doGetClosedOrderSlots = useServerFn(getClosedOrderSlots);
+  const doSetClosedOrderSlot = useServerFn(setClosedOrderSlot);
   const doLoginOwnerPanel = useServerFn(loginOwnerPanel);
   const doCancelOrderFromReport = useServerFn(cancelOrderFromReport);
   const doDeleteOrderFromKitchen = useServerFn(deleteOrderFromKitchen);
@@ -429,6 +433,12 @@ function PainelConteudo({ password }: { password: string }) {
     enabled: Boolean(password),
     refetchInterval: 10000,
     refetchIntervalInBackground: true,
+  });
+  const { data: horariosFechados = [], refetch: atualizarHorariosFechados } = useQuery({
+    queryKey: ["closed-order-slots-panel", hojeISO()],
+    queryFn: () => doGetClosedOrderSlots({ data: { startDate: hojeISO() } }),
+    enabled: Boolean(password),
+    refetchInterval: 10000,
   });
   const todosPedidosCozinha = pedidosCozinhaData?.orders ?? [];
   const agoraCozinha = (() => {
@@ -1689,15 +1699,26 @@ function PainelConteudo({ password }: { password: string }) {
               {resumoQuantidadePorHora.length ? <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))", gap: 8 }}>
                 {resumoQuantidadePorHora.map(([chave, resumo]) => {
                   const [dataAgendada, hora] = chave.split("|");
-                  return <div key={chave} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 10, padding: 11 }}>
+                  const fechado = horariosFechados.some((slot: any) => slot.scheduled_date === dataAgendada && slot.scheduled_hour === hora);
+                  return <div key={chave} style={{ background: "var(--bs-card)", border: fechado ? "1px solid #dc6868" : "1px solid var(--bs-line)", borderRadius: 10, padding: 11 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                    <div><strong style={{ fontSize: "1.1rem", color: "var(--bs-ink)" }}>{hora}</strong>{abaCozinha === "proximos" ? <div style={{ color: "var(--bs-muted)", fontSize: "0.68rem", marginTop: 2 }}>{dataAgendada.split("-").reverse().join("/")}</div> : null}</div>
+                    <div><strong style={{ fontSize: "1.1rem", color: "var(--bs-ink)" }}>{hora}</strong>{abaCozinha === "proximos" ? <div style={{ color: "var(--bs-muted)", fontSize: "0.68rem", marginTop: 2 }}>{dataAgendada.split("-").reverse().join("/")}</div> : null}{fechado ? <div style={{ color: "#dc6868", fontSize: "0.68rem", fontWeight: 800, marginTop: 3 }}>HORÁRIO FECHADO PARA NOVOS PEDIDOS</div> : null}</div>
                     <span style={{ fontSize: "0.7rem", color: "var(--bs-muted)" }}>{resumo.pedidos} {resumo.pedidos === 1 ? "pedido" : "pedidos"}</span>
                   </div>
                   <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
                     <span style={{ fontSize: "0.78rem", color: "var(--bs-ink)" }}><b>{resumo.pacotes}</b> pacotes</span>
                     <span style={{ fontSize: "0.78rem", color: "var(--bs-brand)" }}><b>{Number.isInteger(resumo.centos) ? resumo.centos : resumo.centos.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}</b> centos equiv.</span>
                   </div>
+                  <button type="button" style={{ ...btnGhost, width: "100%", marginTop: 10, borderColor: fechado ? "#dc6868" : "var(--bs-line)", color: fechado ? "#dc6868" : "var(--bs-ink)", fontWeight: 800 }} onClick={async () => {
+                    const acaoFechar = !fechado;
+                    if (acaoFechar && !window.confirm("Fechar " + hora + " do dia " + dataAgendada.split("-").reverse().join("/") + " para novos pedidos agendados? Os pedidos já registrados serão mantidos.")) return;
+                    try {
+                      await doSetClosedOrderSlot({ data: { password, scheduledDate: dataAgendada, scheduledHour: hora, closed: acaoFechar } });
+                      await atualizarHorariosFechados();
+                    } catch (erro) {
+                      alert(erro instanceof Error ? erro.message : "Não foi possível alterar a disponibilidade desse horário.");
+                    }
+                  }}>{fechado ? "↩ Reabrir horário" : "🔒 Fechar horário"}</button>
                 </div>;
                 })}
               </div> : <p style={{ ...dica, margin: 0 }}>Não há pedidos agendados com horário definido neste período.</p>}
