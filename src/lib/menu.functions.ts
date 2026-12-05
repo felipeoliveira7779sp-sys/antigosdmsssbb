@@ -498,11 +498,66 @@ export const cancelOrderFromReport = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+const closedOrderSlotsReadSchema = z.object({});
+export const getClosedOrderSlots = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => closedOrderSlotsReadSchema.parse(d))
+  .handler(async () => {
+    const db = await admin();
+    const { data: rows, error } = await db
+      .from("closed_order_slots")
+      .select("scheduled_date, scheduled_hour")
+      .gte("scheduled_date", new Date().toISOString().slice(0, 10))
+      .order("scheduled_date", { ascending: true });
+    if (error) throw new Error("Não foi possível consultar os horários fechados: " + error.message);
+    return rows ?? [];
+  });
+
+const setClosedOrderSlotSchema = z.object({
+  password: z.string().min(1).max(100),
+  scheduledDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+  scheduledHour: z.string().regex(/^(0[8-9]|1[0-8]):00$/),
+  closed: z.boolean(),
+});
+export const setClosedOrderSlot = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => setClosedOrderSlotSchema.parse(d))
+  .handler(async ({ data }) => {
+    checkPassword(data.password);
+    const db = await admin();
+    if (data.closed) {
+      const { error } = await db.from("closed_order_slots").upsert({
+        scheduled_date: data.scheduledDate,
+        scheduled_hour: data.scheduledHour,
+      }, { onConflict: "scheduled_date,scheduled_hour" });
+      if (error) throw new Error("Não foi possível fechar esse horário: " + error.message);
+    } else {
+      const { error } = await db.from("closed_order_slots")
+        .delete()
+        .eq("scheduled_date", data.scheduledDate)
+        .eq("scheduled_hour", data.scheduledHour);
+      if (error) throw new Error("Não foi possível reabrir esse horário: " + error.message);
+    }
+    return { ok: true };
+  });
+
 export const createOrder = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => orderSchema.parse(d))
   .handler(async ({ data }) => {
     const { createHash, randomBytes } = await import("node:crypto");
     const db = await admin();
+    if (data.order_mode === "agendado") {
+      const horaFechada = String(data.scheduled_time).slice(0, 2) + ":00";
+      const { data: bloqueio, error: erroBloqueio } = await db
+        .from("closed_order_slots")
+        .select("scheduled_hour")
+        .eq("scheduled_date", data.scheduled_date)
+        .eq("scheduled_hour", horaFechada)
+        .maybeSingle();
+      if (erroBloqueio) {
+        console.error("createOrder closed slot check", erroBloqueio);
+        throw new Error("Não foi possível confirmar a disponibilidade desse horário. Tente novamente.");
+      }
+      if (bloqueio) throw new Error("Esse horário acabou de ser fechado pela loja. Escolha outro horário, por favor.");
+    }
     const trackingToken = randomBytes(32).toString("hex");
     const trackingTokenHash = createHash("sha256").update(trackingToken).digest("hex");
     const { data: row, error } = await db
