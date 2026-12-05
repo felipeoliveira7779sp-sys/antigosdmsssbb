@@ -439,6 +439,7 @@ function PainelConteudo({ password }: { password: string }) {
   const [edicaoNovoProdutoId, setEdicaoNovoProdutoId] = useState("");
   const [edicaoNovoProdutoQtd, setEdicaoNovoProdutoQtd] = useState(1);
   const [edicaoNovoProdutoTamanho, setEdicaoNovoProdutoTamanho] = useState("0");
+  const [edicaoNovoProdutoSabor, setEdicaoNovoProdutoSabor] = useState("");
   const [salvandoEdicao, setSalvandoEdicao] = useState(false);
   const doArchiveUnconfirmedOrders = useServerFn(archiveUnconfirmedOrders);
   const [abaCozinha, setAbaCozinha] = useState<"hoje" | "amanha" | "proximos">("hoje");
@@ -693,6 +694,7 @@ function PainelConteudo({ password }: { password: string }) {
     setEdicaoNovoProdutoId("");
     setEdicaoNovoProdutoQtd(1);
     setEdicaoNovoProdutoTamanho("0");
+    setEdicaoNovoProdutoSabor("");
   }
   async function salvarEdicaoPedido() {
     if (!pedidoEmEdicao || salvandoEdicao) return;
@@ -1869,7 +1871,7 @@ function PainelConteudo({ password }: { password: string }) {
                             </div>
                             <div style={{ border: "1px solid var(--bs-line)", borderRadius: 10, padding: 10, marginBottom: 12 }}>
                               <strong style={{ display: "block", fontSize: ".8rem", marginBottom: 8 }}>＋ Adicionar produto ao pedido</strong>
-                              <select value={edicaoNovoProdutoId} onChange={e => { setEdicaoNovoProdutoId(e.target.value); setEdicaoNovoProdutoTamanho("0"); }} style={input}>
+                              <select value={edicaoNovoProdutoId} onChange={e => { const escolhido = (data?.products ?? []).find((item: Product) => item.id === e.target.value); setEdicaoNovoProdutoId(e.target.value); setEdicaoNovoProdutoTamanho("0"); setEdicaoNovoProdutoSabor(escolhido?.flavors?.length ? (escolhido.allow_assorted ? "Sortidos" : escolhido.flavors[0]) : ""); }} style={input}>
                                 <option value="">Selecione um produto do cardápio</option>
                                 {(data?.products ?? []).filter((produto: Product) => produto.active).map((produto: Product) => <option key={produto.id} value={produto.id}>{produto.name}</option>)}
                               </select>
@@ -1883,6 +1885,9 @@ function PainelConteudo({ password }: { password: string }) {
                                 const referencia = (tamanho?.label || produto.name).toLowerCase();
                                 const unidades = Number(produto.units_base) > 0 ? Number(produto.units_base) : (/meio.?cento|50\s*(unidades|unid)?/i.test(referencia) ? 50 : /cento|100\s*(unidades|unid)?/i.test(referencia) ? 100 : 0);
                                 return <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 92px", gap: 8, alignItems: "end" }}>
+                                  {produto.flavors?.length ? <label style={{ gridColumn: "1 / -1", fontSize: ".72rem", fontWeight: 700 }}>Sabor
+                                    <select value={edicaoNovoProdutoSabor} onChange={e => setEdicaoNovoProdutoSabor(e.target.value)} style={input}>{produto.allow_assorted ? <option value="Sortidos">Sortidos</option> : null}{produto.flavors.map((sabor: string) => <option key={sabor} value={sabor}>{sabor}</option>)}</select>
+                                  </label> : null}
                                   {tamanhos.length > 0 ? <label style={{ fontSize: ".72rem", fontWeight: 700 }}>Tamanho
                                     <select value={edicaoNovoProdutoTamanho} onChange={e => setEdicaoNovoProdutoTamanho(e.target.value)} style={input}>{tamanhos.map((size: Size, index: number) => <option key={index} value={String(index)}>{size.label} — {money(Number(size.price) || 0)}</option>)}</select>
                                   </label> : <div style={{ fontSize: ".75rem", color: "var(--bs-muted)", paddingBottom: 12 }}>Preço: {money(preco)}</div>}
@@ -1894,7 +1899,7 @@ function PainelConteudo({ password }: { password: string }) {
                                       name: produto.name, qty: edicaoNovoProdutoQtd, unitPrice: preco,
                                       sizeLabel: tamanho?.label || produto.description || "",
                                       unitsPerPackage: unidades,
-                                      flavors: produto.flavors?.length ? (produto.allow_assorted ? ["Sortidos"] : [produto.flavors[0]]) : [],
+                                      flavors: produto.flavors?.length ? [edicaoNovoProdutoSabor || (produto.allow_assorted ? "Sortidos" : produto.flavors[0])] : [],
                                       singleFlavor: produto.single_flavors?.[0] ?? "",
                                       choices: Object.fromEntries((produto.choice_groups ?? []).map((grupo: any) => [grupo.title, grupo.options?.[0] ?? ""])),
                                       checklist: [], obs: "",
@@ -1903,6 +1908,7 @@ function PainelConteudo({ password }: { password: string }) {
                                     setEdicaoNovoProdutoId("");
                                     setEdicaoNovoProdutoQtd(1);
                                     setEdicaoNovoProdutoTamanho("0");
+                                    setEdicaoNovoProdutoSabor("");
                                   }}>＋ Incluir no pedido — {money(preco * edicaoNovoProdutoQtd)}</button>
                                 </div>;
                               })()}
