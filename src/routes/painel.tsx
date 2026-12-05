@@ -435,6 +435,10 @@ function PainelConteudo({ password }: { password: string }) {
   const [edicaoHora, setEdicaoHora] = useState("08:00");
   const [edicaoPagamento, setEdicaoPagamento] = useState("Pix");
   const [edicaoQuantidades, setEdicaoQuantidades] = useState<number[]>([]);
+  const [edicaoItensNovos, setEdicaoItensNovos] = useState<any[]>([]);
+  const [edicaoNovoProdutoId, setEdicaoNovoProdutoId] = useState("");
+  const [edicaoNovoProdutoQtd, setEdicaoNovoProdutoQtd] = useState(1);
+  const [edicaoNovoProdutoTamanho, setEdicaoNovoProdutoTamanho] = useState("0");
   const [salvandoEdicao, setSalvandoEdicao] = useState(false);
   const doArchiveUnconfirmedOrders = useServerFn(archiveUnconfirmedOrders);
   const [abaCozinha, setAbaCozinha] = useState<"hoje" | "amanha" | "proximos">("hoje");
@@ -685,6 +689,10 @@ function PainelConteudo({ password }: { password: string }) {
     setEdicaoHora(/^([01]\d|2[0-3]):[0-5]\d$/.test(String(pedido.scheduled_time ?? "")) ? pedido.scheduled_time : "08:00");
     setEdicaoPagamento(textoPagamento(pedido.payment_method));
     setEdicaoQuantidades((Array.isArray(pedido.items) ? pedido.items : []).map((item: any) => Math.max(0, Number(item.qty) || 0)));
+    setEdicaoItensNovos([]);
+    setEdicaoNovoProdutoId("");
+    setEdicaoNovoProdutoQtd(1);
+    setEdicaoNovoProdutoTamanho("0");
   }
   async function salvarEdicaoPedido() {
     if (!pedidoEmEdicao || salvandoEdicao) return;
@@ -699,6 +707,7 @@ function PainelConteudo({ password }: { password: string }) {
         scheduledTime: edicaoHora,
         paymentMethod: edicaoPagamento as "Pix" | "Dinheiro" | "Cartão",
         itemQuantities: edicaoQuantidades,
+        items: (Array.isArray(pedidoEmEdicao.items) ? pedidoEmEdicao.items : []).map((item: any, index: number) => ({ ...item, qty: edicaoQuantidades[index] ?? 0 })).filter((item: any) => item.qty > 0).concat(edicaoItensNovos),
       } });
       setPedidoEmEdicao(null);
       await Promise.all([atualizarCozinha(), atualizarRelatorio()]);
@@ -1846,7 +1855,7 @@ function PainelConteudo({ password }: { password: string }) {
                         {pedidoEmEdicao?.id === p.id ? <div role="dialog" aria-modal="true" aria-label="Editar pedido" style={{ position: "fixed", inset: 0, zIndex: 30000, background: "rgba(0,0,0,.68)", display: "grid", placeItems: "center", padding: 16 }}>
                           <div style={{ width: "min(100%, 430px)", background: "var(--bs-card)", color: "var(--bs-ink)", border: "1px solid var(--bs-line)", borderRadius: 16, padding: 18, boxShadow: "0 20px 60px rgba(0,0,0,.35)" }}>
                             <h3 style={{ margin: "0 0 5px", fontSize: "1.05rem" }}>Editar pedido #{String(p.id).slice(0,8).toUpperCase()}</h3>
-                            <p style={{ ...dica, marginBottom: 14 }}>Altere os produtos, quantidades, agendamento e forma de pagamento. O sistema recalcula os valores e atualiza o relatório.</p>
+                            <p style={{ ...dica, marginBottom: 14 }}>Altere quantidades, inclua produtos, ajuste o agendamento e o pagamento. O sistema recalcula os valores e atualiza o relatório.</p>
                             <div style={{ maxHeight: 210, overflowY: "auto", border: "1px solid var(--bs-line)", borderRadius: 10, padding: 10, marginBottom: 12 }}>
                               <strong style={{ display: "block", fontSize: ".8rem", marginBottom: 8 }}>Produtos do pedido</strong>
                               {(Array.isArray(p.items) ? p.items : []).map((item: any, index: number) => <div key={index} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 86px", alignItems: "center", gap: 8, padding: "7px 0", borderBottom: index === p.items.length - 1 ? 0 : "1px solid var(--bs-line)" }}>
@@ -1856,7 +1865,54 @@ function PainelConteudo({ password }: { password: string }) {
                                 </div>
                                 <input aria-label={"Quantidade de " + item.name} type="number" min="0" max="999" step="1" value={edicaoQuantidades[index] ?? 0} onChange={e => setEdicaoQuantidades(prev => prev.map((q, i) => i === index ? Math.max(0, Math.min(999, Number(e.target.value) || 0)) : q))} style={{ ...input, margin: 0, padding: 8, textAlign: "center" }}/>
                               </div>)}
-                              <p style={{ ...dica, margin: "8px 0 0" }}>Use 0 para remover um produto. Para acrescentar unidades, aumente a quantidade. Os sabores e observações desse item serão mantidos.</p>
+                              <p style={{ ...dica, margin: "8px 0 0" }}>Use 0 para remover um item. Sabores e observações dos itens existentes são preservados.</p>
+                            </div>
+                            <div style={{ border: "1px solid var(--bs-line)", borderRadius: 10, padding: 10, marginBottom: 12 }}>
+                              <strong style={{ display: "block", fontSize: ".8rem", marginBottom: 8 }}>＋ Adicionar produto ao pedido</strong>
+                              <select value={edicaoNovoProdutoId} onChange={e => { setEdicaoNovoProdutoId(e.target.value); setEdicaoNovoProdutoTamanho("0"); }} style={input}>
+                                <option value="">Selecione um produto do cardápio</option>
+                                {(data?.products ?? []).filter((produto: Product) => produto.active).map((produto: Product) => <option key={produto.id} value={produto.id}>{produto.name}</option>)}
+                              </select>
+                              {(() => {
+                                const produto = (data?.products ?? []).find((item: Product) => item.id === edicaoNovoProdutoId);
+                                if (!produto) return null;
+                                const tamanhos = Array.isArray(produto.sizes) ? produto.sizes : [];
+                                const indice = Math.max(0, Math.min(Math.max(0, tamanhos.length - 1), Number(edicaoNovoProdutoTamanho) || 0));
+                                const tamanho = tamanhos[indice];
+                                const preco = tamanho ? Number(tamanho.price) || 0 : Number(produto.price ?? 0);
+                                const referencia = (tamanho?.label || produto.name).toLowerCase();
+                                const unidades = Number(produto.units_base) > 0 ? Number(produto.units_base) : (/meio.?cento|50\s*(unidades|unid)?/i.test(referencia) ? 50 : /cento|100\s*(unidades|unid)?/i.test(referencia) ? 100 : 0);
+                                return <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 92px", gap: 8, alignItems: "end" }}>
+                                  {tamanhos.length > 0 ? <label style={{ fontSize: ".72rem", fontWeight: 700 }}>Tamanho
+                                    <select value={edicaoNovoProdutoTamanho} onChange={e => setEdicaoNovoProdutoTamanho(e.target.value)} style={input}>{tamanhos.map((size: Size, index: number) => <option key={index} value={String(index)}>{size.label} — {money(Number(size.price) || 0)}</option>)}</select>
+                                  </label> : <div style={{ fontSize: ".75rem", color: "var(--bs-muted)", paddingBottom: 12 }}>Preço: {money(preco)}</div>}
+                                  <label style={{ fontSize: ".72rem", fontWeight: 700 }}>Quantidade
+                                    <input type="number" min="1" max="999" step="1" value={edicaoNovoProdutoQtd} onChange={e => setEdicaoNovoProdutoQtd(Math.max(1, Math.min(999, Number(e.target.value) || 1)))} style={input}/>
+                                  </label>
+                                  <button type="button" style={{ ...btn, gridColumn: "1 / -1" }} onClick={() => {
+                                    const itemNovo = {
+                                      name: produto.name, qty: edicaoNovoProdutoQtd, unitPrice: preco,
+                                      sizeLabel: tamanho?.label || produto.description || "",
+                                      unitsPerPackage: unidades,
+                                      flavors: produto.flavors?.length ? (produto.allow_assorted ? ["Sortidos"] : [produto.flavors[0]]) : [],
+                                      singleFlavor: produto.single_flavors?.[0] ?? "",
+                                      choices: Object.fromEntries((produto.choice_groups ?? []).map((grupo: any) => [grupo.title, grupo.options?.[0] ?? ""])),
+                                      checklist: [], obs: "",
+                                    };
+                                    setEdicaoItensNovos(prev => [...prev, itemNovo]);
+                                    setEdicaoNovoProdutoId("");
+                                    setEdicaoNovoProdutoQtd(1);
+                                    setEdicaoNovoProdutoTamanho("0");
+                                  }}>＋ Incluir no pedido — {money(preco * edicaoNovoProdutoQtd)}</button>
+                                </div>;
+                              })()}
+                              {edicaoItensNovos.length > 0 ? <div style={{ marginTop: 9, fontSize: ".72rem", color: "var(--bs-muted)" }}>
+                                <b>Itens novos:</b>
+                                {edicaoItensNovos.map((item: any, index: number) => <div key={index} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "4px 0" }}>
+                                  <span>{item.qty}x {item.name}{item.sizeLabel ? " (" + item.sizeLabel + ")" : ""} — {money(item.unitPrice * item.qty)}</span>
+                                  <button type="button" style={{ ...btnGhost, padding: "3px 7px" }} onClick={() => setEdicaoItensNovos(prev => prev.filter((_, i) => i !== index))}>Remover</button>
+                                </div>)}
+                              </div> : null}
                             </div>
                             <label style={{ display: "block", fontSize: ".78rem", fontWeight: 800, marginBottom: 5 }}>Tipo de pedido</label>
                             <select value={edicaoModo} onChange={e => setEdicaoModo(e.target.value as "agora" | "agendado")} style={input}>
