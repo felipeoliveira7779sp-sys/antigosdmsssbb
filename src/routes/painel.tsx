@@ -17,6 +17,7 @@ import {
   deleteCategory,
   deleteProduct,
   fetchOrdersReport,
+  fetchKitchenOrders,
   loginOwnerPanel,
   getKitchenControlStart,
   cancelOrderFromReport,
@@ -356,6 +357,7 @@ function PainelConteudo({ password }: { password: string }) {
   const doDeleteProduct = useServerFn(deleteProduct);
   const doUpload = useServerFn(uploadImage);
   const doFetchOrdersReport = useServerFn(fetchOrdersReport);
+  const doFetchKitchenOrders = useServerFn(fetchKitchenOrders);
   const doLoginOwnerPanel = useServerFn(loginOwnerPanel);
   const doCancelOrderFromReport = useServerFn(cancelOrderFromReport);
   const doDeleteOrderFromKitchen = useServerFn(deleteOrderFromKitchen);
@@ -423,7 +425,7 @@ function PainelConteudo({ password }: { password: string }) {
   const [abaCozinha, setAbaCozinha] = useState<"hoje" | "amanha" | "proximos">("hoje");
   const { data: pedidosCozinhaData, isLoading: carregandoCozinha, isError: erroCarregamentoCozinha, error: detalheErroCozinha, refetch: atualizarCozinha } = useQuery({
     queryKey: ["kitchen-orders", password, hojeISO()],
-    queryFn: () => doFetchOrdersReport({ data: { password, startDate: "2000-01-01", endDate: "2099-12-31", dateField: "agendada" } }),
+    queryFn: () => doFetchKitchenOrders({ data: { password, startDate: "2000-01-01", endDate: "2099-12-31" } }),
     enabled: Boolean(password),
     refetchInterval: 10000,
     refetchIntervalInBackground: true,
