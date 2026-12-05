@@ -2750,3 +2750,56 @@
 .bella.admin-page.admin-theme-light .bella-intelligence textarea{
   background:#fff!important;color:#334b63!important;border-color:#d8e2ec!important;
 }
+
+
+/* Completa o tema claro do painel: relatórios, indicadores e blocos que ainda tinham fundo escuro. */
+.bella.admin-page.admin-theme-light .admin-report-kpi,
+.bella.admin-page.admin-theme-light .admin-report-panel{
+  background:linear-gradient(145deg,#ffffff,#f5f8fc)!important;
+  border-color:#dce5ef!important;
+  box-shadow:0 8px 24px #233b570b!important;
+}
+.bella.admin-page.admin-theme-light .admin-report-kpi span,
+.bella.admin-page.admin-theme-light .admin-report-line,
+.bella.admin-page.admin-theme-light .admin-report-table,
+.bella.admin-page.admin-theme-light .admin-report-table td{
+  color:#475569!important;
+}
+.bella.admin-page.admin-theme-light .admin-report-kpi strong,
+.bella.admin-page.admin-theme-light .admin-report-line b{
+  color:#355675!important;
+}
+.bella.admin-page.admin-theme-light .admin-report-panel h3,
+.bella.admin-page.admin-theme-light .admin-report-list-title{
+  color:#52718f!important;
+}
+.bella.admin-page.admin-theme-light .admin-report-line{
+  border-bottom-color:#e5ebf2!important;
+}
+.bella.admin-page.admin-theme-light .admin-report-table-wrap{
+  border-color:#dce5ef!important;
+}
+.bella.admin-page.admin-theme-light .admin-report-table th{
+  background:#eaf1f7!important;color:#355675!important;
+}
+.bella.admin-page.admin-theme-light .admin-report-table td{
+  border-top-color:#e5ebf2!important;
+}
+.bella.admin-page.admin-theme-light .bella-intelligence section[style*="linear-gradient(145deg,#172033"]{
+  background:linear-gradient(145deg,#eaf1f7,#dce8f2)!important;
+  border:1px solid #d4e0eb!important;
+  color:#334b63!important;
+  box-shadow:0 8px 24px #233b5710!important;
+}
+.bella.admin-page.admin-theme-light .bella-intelligence section[style*="linear-gradient(145deg,#172033"] :is(h2,strong,span,p,div){
+  color:#334b63!important;
+}
+.bella.admin-page.admin-theme-light .bella-intelligence section[style*="linear-gradient(145deg,#172033"] div[style*="background: #ffffff25"]{
+  background:#cbd8e5!important;
+}
+.bella.admin-page.admin-theme-light .bella-intelligence section[style*="linear-gradient(145deg,#172033"] div[style*="background: linear-gradient(90deg"]{
+  background:linear-gradient(90deg,#6f91ad,#52718f)!important;
+}
+.bella.admin-page.admin-theme-light .admin-report-dates input{
+  color-scheme:light!important;
+}
