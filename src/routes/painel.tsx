@@ -522,6 +522,19 @@ function PainelConteudo({ password }: { password: string }) {
         });
         mapa.set(chave, atual);
       });
+    // Mantém horários fechados visíveis mesmo quando todos os pedidos daquele
+    // horário já foram finalizados, para que o dono consiga reabri-los.
+    horariosFechados.forEach((slot: any) => {
+      const dataSlot = String(slot.scheduled_date ?? "");
+      const pertenceAba = abaCozinha === "hoje"
+        ? dataSlot === agoraCozinha.data
+        : abaCozinha === "amanha"
+          ? dataSlot === amanhaCozinha
+          : dataSlot > amanhaCozinha;
+      if (!pertenceAba) return;
+      const chave = dataSlot + "|" + String(slot.scheduled_hour ?? "");
+      if (!mapa.has(chave)) mapa.set(chave, { pedidos: 0, pacotes: 0, centos: 0 });
+    });
     return [...mapa.entries()].sort(([chaveA], [chaveB]) => chaveA.localeCompare(chaveB));
   })();
   function prioridadeCozinha(p: any) {
