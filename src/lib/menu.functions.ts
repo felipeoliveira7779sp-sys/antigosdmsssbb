@@ -375,8 +375,8 @@ export const fetchOrdersReport = createServerFn({ method: "POST" })
 // O relatório financeiro, separado no Painel do Dono, usa outra autenticação.
 const kitchenOrdersSchema = z.object({
   password: z.string().min(1).max(100),
-  startDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
-  endDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
 export const fetchKitchenOrders = createServerFn({ method: "POST" })
