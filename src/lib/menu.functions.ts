@@ -19,6 +19,23 @@ async function admin() {
   return getSupabaseAdmin();
 }
 
+async function checkOwnerPassword(password: string) {
+  const { createHash } = await import("node:crypto");
+  const hash = createHash("sha256").update(password).digest("hex");
+  const db = await admin();
+  const { data, error } = await db.from("owner_panel_auth").select("password_hash").eq("id", 1).maybeSingle();
+  if (error || !data?.password_hash) throw new Error("Não foi possível validar o acesso do proprietário.");
+  if (hash !== data.password_hash) throw new Error("Senha do painel do dono incorreta.");
+}
+
+const ownerPanelLoginSchema = z.object({ password: z.string().min(1).max(100) });
+export const loginOwnerPanel = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => ownerPanelLoginSchema.parse(d))
+  .handler(async ({ data }) => {
+    await checkOwnerPassword(data.password);
+    return { ok: true };
+  });
+
 
 const photonSearchSchema = z.object({ input: z.string().trim().min(3).max(180) });
 
@@ -307,7 +324,7 @@ export const getKitchenControlStart = createServerFn({ method: "POST" })
   });
 
 const ordersReportSchema = z.object({
-  password: z.string(),
+  ownerPassword: z.string().min(1).max(100),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   dateField: z.enum(["pedido", "agendada"]).default("pedido"),
@@ -323,7 +340,7 @@ function nextDateISO(value: string) {
 export const fetchOrdersReport = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => ordersReportSchema.parse(d))
   .handler(async ({ data }) => {
-    checkPassword(data.password);
+    await checkOwnerPassword(data.ownerPassword);
     if (data.endDate < data.startDate) {
       throw new Error("A data final não pode ser anterior à data inicial.");
     }
@@ -435,10 +452,11 @@ export const deleteOrderFromKitchen = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+const cancelOrderFromReportSchema = z.object({ ownerPassword: z.string().min(1).max(100), orderId: z.string().uuid() });
 export const cancelOrderFromReport = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => setOrderCanceledSchema.parse(d))
+  .inputValidator((d: unknown) => cancelOrderFromReportSchema.parse(d))
   .handler(async ({ data }) => {
-    checkPassword(data.password);
+    await checkOwnerPassword(data.ownerPassword);
     const db = await admin();
     const { error } = await db.from("orders").update({ status: "cancelado" }).eq("id", data.orderId);
     if (error) throw new Error("Não foi possível marcar o pedido como cancelado: " + error.message);
