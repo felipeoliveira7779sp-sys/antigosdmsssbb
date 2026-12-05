@@ -1299,7 +1299,7 @@ function Cardapio() {
                 <div className="input-group"><select className="input-control" value={horario} onChange={(e) => setHorario(e.target.value)}><option value="">Selecione o horário...</option>{horarios.map((h) => {
                   const horaFechada = h.slice(0, 2) + ":00";
                   const fechado = horariosFechados.some((slot: any) => slot.scheduled_date === dataPedido && slot.scheduled_hour === horaFechada);
-                  return <option key={h} value={h} disabled={fechado}>{h}{fechado ? " — Horário fechado" : ""}</option>;
+                  return <option key={h} value={h} disabled={fechado}>{h}{fechado ? " — Indisponível" : ""}</option>;
                 })}</select>{horarios.length === 0 ? <small style={{ color: "#dc2626", fontWeight: 700 }}>⚠️ Atenção: não há horários disponíveis para esta data. Escolha outra data.</small> : null}</div>
               </div>
             )}
