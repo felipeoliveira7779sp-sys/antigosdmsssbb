@@ -21,6 +21,7 @@ import {
   cancelOrderFromReport,
   deleteOrderFromKitchen,
   updateOrderStatus,
+  updateOrderPayment,
   archiveUnconfirmedOrders,
   loginAdmin,
   saveCategory,
@@ -247,7 +248,8 @@ function imprimirNotaPedido(pedido: any) {
       ...(item.choices && typeof item.choices === "object" ? Object.entries(item.choices).map(([grupo, valor]) => `${grupo}: ${Array.isArray(valor) ? valor.join(", ") : valor}`) : []),
       ...(Array.isArray(item.checklist) ? item.checklist : []),
     ].filter(Boolean).map(String);
-    const detalhes = [item.sizeLabel, opcoes.length ? `Sabores/opções: ${opcoes.join(", ")}` : "", item.obs ? `Observação: ${item.obs}` : ""].filter(Boolean);
+    const observacao = item.obs ?? item.observation ?? item.observations ?? item.notes ?? item.note ?? item.observacao ?? item.observacoes ?? "";
+    const detalhes = [item.sizeLabel, opcoes.length ? `Sabores/opções: ${opcoes.join(", ")}` : "", observacao ? `OBSERVAÇÃO: ${observacao}` : ""].filter(Boolean);
     const qtd = Math.max(0, Number(item.qty) || 0);
     const preco = Number(item.unitPrice ?? item.unit_price ?? 0);
     return `<div class="item"><div class="linha"><b>${qtd}x ${escaparHtmlNota(item.name || "Produto")}</b>${preco > 0 ? `<b>${escaparHtmlNota(money(preco*qtd))}</b>` : ""}</div>${detalhes.map((d: string) => `<div class="detalhe">${escaparHtmlNota(d)}</div>`).join("")}</div>`;
@@ -266,7 +268,9 @@ function imprimirNotaPedido(pedido: any) {
   <div class="linha"><span>Tipo</span><b>${entrega ? "ENTREGA" : "RETIRADA"}</b></div><div class="linha"><span>Agendamento</span><b>${escaparHtmlNota(agendamento)}</b></div>
   ${entrega ? `<div class="quebra">${escaparHtmlNota(endereco || "Endereço não informado")}</div>${pedido.distance_km != null ? `<div>Distância: ~${escaparHtmlNota(Number(pedido.distance_km).toLocaleString("pt-BR"))} km</div>` : ""}` : ""}
   <hr class="traco"><div class="secao">Itens do pedido</div>${linhas || "Itens não informados"}
+  ${(pedido.observation || pedido.observations || pedido.notes || pedido.order_notes || pedido.observacao || pedido.observacoes) ? `<hr class="traco"><div class="secao">Observação geral do pedido</div><div class="quebra">${escaparHtmlNota(pedido.observation || pedido.observations || pedido.notes || pedido.order_notes || pedido.observacao || pedido.observacoes)}</div>` : ""}
   <hr class="traco"><div class="secao">Pagamento</div><div class="linha"><span>Forma</span><b>${escaparHtmlNota(textoPagamento(pedido.payment_method))}</b></div>
+  <div class="linha"><span>Recebimento</span><b>${pedido.payment_confirmed ? "PAGO / CONFIRMADO" : "PENDENTE DE CONFIRMAÇÃO"}</b></div>
   ${pedido.change_for ? `<div class="linha"><span>Troco para</span><b>${escaparHtmlNota(pedido.change_for)}</b></div>` : ""}
   <div class="linha"><span>Subtotal</span><b>${escaparHtmlNota(money(Number(pedido.subtotal || 0)))}</b></div>
   ${entrega ? `<div class="linha"><span>Taxa de entrega</span><b>${escaparHtmlNota(money(Number(pedido.delivery_fee || 0)))}</b></div>` : ""}
@@ -407,6 +411,7 @@ function PainelConteudo({ password }: { password: string }) {
   const marcoArquivamentoCozinhaRef = useRef<string | null>(null);
   const audioCozinhaRef = useRef<AudioContext | null>(null);
   const doUpdateOrderStatus = useServerFn(updateOrderStatus);
+  const doUpdateOrderPayment = useServerFn(updateOrderPayment);
   const doArchiveUnconfirmedOrders = useServerFn(archiveUnconfirmedOrders);
   const [abaCozinha, setAbaCozinha] = useState<"hoje" | "amanha" | "proximos">("hoje");
   const { data: pedidosCozinhaData, isLoading: carregandoCozinha, isError: erroCarregamentoCozinha, error: detalheErroCozinha, refetch: atualizarCozinha } = useQuery({
@@ -593,6 +598,21 @@ function PainelConteudo({ password }: { password: string }) {
       setErroSomCozinha("Não foi possível reproduzir o som. Verifique o volume e a permissão de som do navegador.");
     }
   }
+  async function alterarPagamentoPedido(pedido: any) {
+    const novoEstado = !Boolean(pedido.payment_confirmed);
+    const acao = novoEstado ? "confirmar que o pagamento foi recebido" : "retirar a confirmação de pagamento";
+    if (!confirm(`Deseja ${acao} do pedido #${String(pedido.id).slice(0, 8).toUpperCase()} via ${textoPagamento(pedido.payment_method)}?`)) return;
+    try {
+      await doUpdateOrderPayment({
+        data: { password, orderId: String(pedido.id), paymentConfirmed: novoEstado },
+      });
+      await Promise.all([atualizarCozinha(), atualizarRelatorio()]);
+      flash(novoEstado ? "Pagamento confirmado e salvo no pedido." : "Confirmação de pagamento removida.");
+    } catch (e) {
+      flash(explicarErro(e), true);
+    }
+  }
+
   async function mudarStatusPedido(pedido: any, status: "novo" | "em_preparo" | "pronto" | "em_entrega" | "entregue") {
     try {
       await doUpdateOrderStatus({ data: { password, orderId: String(pedido.id), status } });
@@ -1529,10 +1549,17 @@ function PainelConteudo({ password }: { password: string }) {
                           <span style={{ fontSize: "0.7rem", fontWeight: 800, color: urgente ? "#dc2626" : coluna.cor, textAlign: "right" }}>{urgente ? "⚠ " : ""}{coluna.status === "novo" ? prioridade.texto : (p.order_mode === "agendado" ? (p.scheduled_time || "Agendado") : "Imediato")}</span>
                         </div>
                         <div style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "baseline", marginTop: 5 }}>
-                          <b style={{ fontSize: "0.86rem" }}>{p.customer_name || "Cliente"}</b>
+                          <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+                            <b style={{ fontSize: "0.86rem" }}>{p.customer_name || "Cliente"}</b>
+                            <span style={{ fontSize: "0.7rem", color: "var(--bs-muted)" }}>📞 {p.customer_phone || "Telefone não informado"}</span>
+                          </div>
                           {minutos !== null ? <span style={{ fontSize: "0.68rem", color: urgente ? "#dc2626" : "var(--bs-muted)", whiteSpace: "nowrap" }}>há {minutos} min</span> : null}
                         </div>
                         <p style={{ fontSize: "0.7rem", color: "var(--bs-muted)", margin: "3px 0 7px" }}>{abaCozinha === "proximos" && p.scheduled_date ? `📅 ${new Date(`${p.scheduled_date}T12:00:00`).toLocaleDateString("pt-BR")} • ` : ""}{p.order_type === "entrega" ? "🚚 Entrega" : "🛍️ Retirada"}{p.order_type === "entrega" && p.address ? " • " + p.address : ""}</p>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, margin: "0 0 7px", padding: "6px 8px", borderRadius: 7, background: "var(--bs-surface-soft)" }}>
+                          <span style={{ fontSize: "0.7rem", fontWeight: 700 }}>💳 {textoPagamento(p.payment_method)} · {p.payment_confirmed ? "Pago" : "Pendente"}</span>
+                          <button type="button" aria-pressed={Boolean(p.payment_confirmed)} style={{ ...btnGhost, padding: "5px 8px", fontSize: "0.68rem", borderColor: p.payment_confirmed ? "#16a34a" : "var(--bs-line)", color: p.payment_confirmed ? "#15803d" : "var(--bs-ink)", fontWeight: 800 }} onClick={() => void alterarPagamentoPedido(p)}>{p.payment_confirmed ? "✓ Pago" : "Marcar como pago"}</button>
+                        </div>
                          {coluna.status === "pronto" && p.order_mode === "agendado" ? <p style={{ margin: "0 0 7px", fontSize: "0.68rem", fontWeight: 800, color: "#15803d" }}>✓ Preparação concluída • aguardando confirmação da equipe</p> : null}
                          {coluna.status === "em_entrega" && p.dispatched_at ? <p style={{ margin: "0 0 7px", fontSize: "0.68rem", fontWeight: 800, color: "#0d9488" }}>Saiu às {new Date(p.dispatched_at).toLocaleTimeString("pt-BR", { timeZone: "America/Rio_Branco", hour: "2-digit", minute: "2-digit" })}</p> : null}
                         <div style={{ display: "grid", gap: 5 }}>
@@ -1571,7 +1598,12 @@ function PainelConteudo({ password }: { password: string }) {
               <p style={{ ...dica, marginTop: 8 }}>Esses pedidos ficam arquivados até você decidir o destino. Escolha uma ação para cada um; nenhum será marcado como entregue automaticamente.</p>
               <div style={{ display: "grid", gap: 8 }}>{pedidosAnterioresHoje.map((p: any) => <div key={p.id} style={{ background: "var(--bs-card)", border: "1px solid var(--bs-line)", borderRadius: 9, padding: 10 }}>
                 <b>#{String(p.id).slice(0,8).toUpperCase()} — {p.customer_name}</b>
+                <small style={{ display: "block", color: "var(--bs-muted)", marginTop: 3 }}>📞 {p.customer_phone || "Telefone não informado"}</small>
                 <small style={{ display: "block", color: "var(--bs-muted)", marginTop: 3 }}>{p.scheduled_time} • {p.order_type === "entrega" ? "Entrega" : "Retirada"} • {resumoItensPedido(p.items)}</small>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, margin: "7px 0", padding: "6px 8px", borderRadius: 7, background: "var(--bs-surface-soft)" }}>
+                  <span style={{ fontSize: "0.7rem", fontWeight: 700 }}>💳 {textoPagamento(p.payment_method)} · {p.payment_confirmed ? "Pago" : "Pendente"}</span>
+                  <button type="button" aria-pressed={Boolean(p.payment_confirmed)} style={{ ...btnGhost, padding: "5px 8px", fontSize: "0.68rem", borderColor: p.payment_confirmed ? "#16a34a" : "var(--bs-line)", color: p.payment_confirmed ? "#15803d" : "var(--bs-ink)", fontWeight: 800 }} onClick={() => void alterarPagamentoPedido(p)}>{p.payment_confirmed ? "✓ Pago" : "Marcar como pago"}</button>
+                </div>
                 <small style={{ display: "block", color: "#b45309", margin: "4px 0 8px" }}>Arquivado — destino ainda não confirmado</small>
                 <button type="button" style={{ ...btnGhost, width: "100%", marginBottom: 7 }} onClick={() => imprimirNotaPedido(p)}>🖨️ Imprimir nota</button>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -1669,7 +1701,7 @@ function PainelConteudo({ password }: { password: string }) {
                         <td><b>{p.customer_name}</b><small>{p.customer_phone}</small>{p.order_type === "entrega" ? <small>{p.address || "Endereço não informado"}{p.cep ? ` — CEP ${p.cep}` : ""}</small> : null}</td>
                         <td>{p.order_mode === "agendado" ? <b>{p.scheduled_date ? new Date(`${p.scheduled_date}T12:00:00`).toLocaleDateString("pt-BR") : "Data não informada"}<small>{p.scheduled_time || "Horário não informado"}</small></b> : "Assim que possível"}</td>
                         <td>{resumoItensPedido(p.items)}</td>
-                        <td>{textoPagamento(p.payment_method)}</td>
+                        <td>{textoPagamento(p.payment_method)}<small>{p.payment_confirmed ? "✓ Pago confirmado" : "Pendente"}</small></td>
                         <td>{p.order_type === "entrega" ? "Entrega" : "Retirada"}</td>
                         <td><b>{money(Number(p.total ?? 0))}</b></td>
                         <td><div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 112 }}><button type="button" style={btnGhost} onClick={() => reenviarPedidoWhatsApp(p)}>Reenviar WhatsApp</button><button type="button" style={btnGhost} onClick={() => void cancelarPedidoRelatorio(p)}>Cancelar</button></div></td>
