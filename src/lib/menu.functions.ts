@@ -406,6 +406,16 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
 
 const setOrderCanceledSchema = z.object({ password: z.string(), orderId: z.string().min(1) });
 
+export const deleteOrderFromKitchen = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => setOrderCanceledSchema.parse(d))
+  .handler(async ({ data }) => {
+    checkPassword(data.password);
+    const db = await admin();
+    const { error } = await db.from("orders").delete().eq("id", data.orderId);
+    if (error) throw new Error("Não foi possível excluir o pedido: " + error.message);
+    return { ok: true };
+  });
+
 export const cancelOrderFromReport = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => setOrderCanceledSchema.parse(d))
   .handler(async ({ data }) => {
