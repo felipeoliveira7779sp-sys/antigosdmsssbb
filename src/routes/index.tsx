@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchMenu, lojaEstaAberta, money, type Product, type Size } from "@/lib/menu-data";
-import { createOrder } from "@/lib/menu.functions";
+import { createOrder, getClosedOrderSlots } from "@/lib/menu.functions";
 import { detalharPredicaoGoogle, enderecoReversoGoogle } from "@/lib/google-maps";
 import { agruparCardapio, precoSalgado, type ProdutoAgrupado } from "@/lib/agrupar-cardapio";
 import {
@@ -95,6 +95,13 @@ function Cardapio() {
     refetchInterval: 60_000,
   });
   const doCreateOrder = useServerFn(createOrder);
+  const doGetClosedOrderSlots = useServerFn(getClosedOrderSlots);
+  const { data: horariosFechados = [] } = useQuery({
+    queryKey: ["closed-order-slots"],
+    queryFn: () => doGetClosedOrderSlots({ data: {} }),
+    refetchInterval: 10000,
+    refetchIntervalInBackground: true,
+  });
   const [enviando, setEnviando] = useState(false);
   const [introOpen, setIntroOpen] = useState(true);
 
@@ -1289,7 +1296,11 @@ function Cardapio() {
             {modoPedido === "agora" ? <div className="notice notice-info">⏱️ Prazo estimado de preparo: <b>40 a 70 minutos</b>.</div> : (
               <div className="datetime-section">
                 <div className="input-group"><input type="date" min={dataLocalRioBranco()} className="input-control" value={dataPedido} onChange={(e) => { setDataPedido(e.target.value); setHorario(""); }} /></div>
-                <div className="input-group"><select className="input-control" value={horario} onChange={(e) => setHorario(e.target.value)}><option value="">Selecione o horário...</option>{horarios.map((h) => <option key={h} value={h}>{h}</option>)}</select>{horarios.length === 0 ? <small style={{ color: "#dc2626", fontWeight: 700 }}>⚠️ Atenção: não há horários disponíveis para esta data. Escolha outra data.</small> : null}</div>
+                <div className="input-group"><select className="input-control" value={horario} onChange={(e) => setHorario(e.target.value)}><option value="">Selecione o horário...</option>{horarios.map((h) => {
+                  const horaFechada = h.slice(0, 2) + ":00";
+                  const fechado = horariosFechados.some((slot: any) => slot.scheduled_date === dataPedido && slot.scheduled_hour === horaFechada);
+                  return <option key={h} value={h} disabled={fechado}>{h}{fechado ? " — Horário fechado" : ""}</option>;
+                })}</select>{horarios.length === 0 ? <small style={{ color: "#dc2626", fontWeight: 700 }}>⚠️ Atenção: não há horários disponíveis para esta data. Escolha outra data.</small> : null}</div>
               </div>
             )}
           </div>
