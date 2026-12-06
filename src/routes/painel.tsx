@@ -136,15 +136,17 @@ function resumoItensPedido(items: unknown) {
 }
 
 function unidadesPorPacoteDoItem(item: any) {
-  const informadas = Number(item.unitsPerPackage ?? item.units_per_package) || 0;
-  if (informadas > 0) return informadas;
   const texto = [item.sizeLabel, item.size_label, item.name].filter(Boolean).join(" ")
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  // Combos como "50 pastel + 50 misto" representam a soma das partes.
-  const partesCombo = [...texto.matchAll(/\b(\d{1,3})\s*(?:unidades?|un|salgados?|pastel(?:es)?|mistos?)\b/g)]
-    .map((match) => Number(match[1]))
-    .filter((n) => n > 0 && n <= 100);
+  // O nome do combo prevalece sobre unitsPerPackage antigo, que pode ter sido salvo errado.
+  const partesCombo = /\+/.test(texto)
+    ? [...texto.matchAll(/\b(\d{1,3})\s*(?:unidades?|un|salgados?|pastel(?:es)?|mistos?|coxinhas?|quibes?)\b/g)]
+        .map((match) => Number(match[1]))
+        .filter((n) => n > 0 && n <= 100)
+    : [];
   if (partesCombo.length >= 2) return partesCombo.reduce((total, n) => total + n, 0);
+  const informadas = Number(item.unitsPerPackage ?? item.units_per_package) || 0;
+  if (informadas > 0) return informadas;
   if (/meio\s*cento|1\s*\/\s*2\s*cento|\b50\b/.test(texto)) return 50;
   if (/\bcento\b|\b100\b/.test(texto)) return 100;
   return 0;
@@ -2070,18 +2072,20 @@ function PainelConteudo({ password }: { password: string }) {
                         <span>Total fechado (centos equivalentes)</span>
                         <strong>{Number(relatorio.dailyClosure.total_centos).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })} centos</strong>
                       </div>
+                      <div className="admin-report-line"><span>Pacotes físicos vendidos</span><b>{Number(relatorio.dailyClosure.packages_count).toLocaleString("pt-BR")}</b></div>
                       <div className="admin-report-line"><span>Unidades de salgadinhos identificadas</span><b>{Number(relatorio.dailyClosure.total_units).toLocaleString("pt-BR")}</b></div>
-                      <div className="admin-report-line"><span>Pacotes vendidos</span><b>{Number(relatorio.dailyClosure.packages_count).toLocaleString("pt-BR")}</b></div>
+                      <div className="admin-report-line"><span>Centos equivalentes</span><b>{Number(relatorio.dailyClosure.total_centos).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</b></div>
                       <div className="admin-report-line"><span>Pedidos finalizados</span><b>{Number(relatorio.dailyClosure.orders_count).toLocaleString("pt-BR")}</b></div>
                       {Number(relatorio.dailyClosure.unidentified_packages) > 0 ? <p style={dica}>Atenção: {relatorio.dailyClosure.unidentified_packages} pacote(s) não tinham tamanho identificável e ficaram fora do cálculo de centos.</p> : null}
                       <p style={dica}>Fechado em {new Date(relatorio.dailyClosure.closed_at).toLocaleString("pt-BR", { timeZone: "America/Rio_Branco" })}. Este total é um registro fixo e não muda quando pedidos são editados depois.</p>
                     </>
                   ) : (
                     <>
-                      <div className="admin-report-line"><span>Prévia dos pedidos finalizados</span><b>{resumoCentosPrevia.totalCentos.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} centos</b></div>
-                      <div className="admin-report-line"><span>Unidades identificadas</span><b>{resumoCentosPrevia.totalUnidades.toLocaleString("pt-BR")}</b></div>
+                      <div className="admin-report-line"><span>Pacotes físicos vendidos</span><b>{resumoCentosPrevia.pacotes.toLocaleString("pt-BR")}</b></div>
+                      <div className="admin-report-line"><span>Unidades de salgadinhos identificadas</span><b>{resumoCentosPrevia.totalUnidades.toLocaleString("pt-BR")}</b></div>
+                      <div className="admin-report-line"><span>Centos equivalentes</span><b>{resumoCentosPrevia.totalCentos.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</b></div>
                       <div className="admin-report-line"><span>Pacotes sem tamanho identificado</span><b>{resumoCentosPrevia.pacotesNaoIdentificados}</b></div>
-                      <p style={dica}>A prévia considera apenas pedidos marcados como entregues. Ao fechar, esse total será salvo e não será recalculado.</p>
+                      <p style={dica}>A prévia considera somente pedidos com status entregue. Pacotes físicos incluem bebidas e meios centos; centos equivalentes consideram apenas as unidades de salgadinhos identificadas.</p>
                       <button type="button" style={btn} onClick={() => void fecharDiaRelatorio()} disabled={fechandoDia || carregandoRelatorio}>
                         {fechandoDia ? "Salvando fechamento..." : "Fechar dia e salvar total"}
                       </button>
@@ -2118,6 +2122,7 @@ function PainelConteudo({ password }: { password: string }) {
                 </div>
                 <div className="admin-report-panel">
                   <h3>Produtos mais vendidos</h3>
+                  <p style={{ ...dica, marginTop: -4 }}>Contagem baseada somente em pedidos com status entregue.</p>
                   {rankingProdutos.length ? rankingProdutos.map(([nome, resumo]) => <div className="admin-report-line" key={nome}><span>{nome}</span><b>{resumo.unidades > 0 ? `${(resumo.unidades / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} cento(s)` : ""}{resumo.pacotesNaoIdentificados > 0 ? `${resumo.unidades > 0 ? " + " : ""}${resumo.pacotesNaoIdentificados} pacote(s) sem tamanho` : ""}</b></div>) : <p style={dica}>Sem itens entregues no período.</p>}
                 </div>
                 <div className="admin-report-panel">
