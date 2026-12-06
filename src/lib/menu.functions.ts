@@ -367,7 +367,95 @@ export const fetchOrdersReport = createServerFn({ method: "POST" })
       .order("created_at", { ascending: false })
       .range(0, 4999);
     if (error) throw new Error("Não foi possível carregar os relatórios: " + error.message);
-    return { orders: rows ?? [], totalCount: count ?? 0, truncated: (count ?? 0) > 5000 };
+    let dailyClosure = null;
+    if (data.dateField === "pedido" && data.startDate === data.endDate) {
+      const { data: fechamento, error: erroFechamento } = await db
+        .from("daily_sales_closures")
+        .select("*")
+        .eq("business_date", data.startDate)
+        .maybeSingle();
+      if (erroFechamento) throw new Error("Não foi possível consultar o fechamento diário: " + erroFechamento.message);
+      dailyClosure = fechamento;
+    }
+    return { orders: rows ?? [], totalCount: count ?? 0, truncated: (count ?? 0) > 5000, dailyClosure };
+  });
+
+const closeDailySalesSchema = z.object({
+  ownerPassword: z.string().min(1).max(100),
+  businessDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+});
+
+export const closeDailySales = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => closeDailySalesSchema.parse(d))
+  .handler(async ({ data }) => {
+    await checkOwnerPassword(data.ownerPassword);
+    const db = await admin();
+    const start = new Date(`${data.businessDate}T00:00:00-05:00`).toISOString();
+    const end = new Date(`${nextDateISO(data.businessDate)}T00:00:00-05:00`).toISOString();
+    const { data: pedidos, error, count } = await db
+      .from("orders")
+      .select("id, items", { count: "exact" })
+      .eq("status", "entregue")
+      .gte("created_at", start)
+      .lt("created_at", end)
+      .range(0, 4999);
+    if (error) throw new Error("Não foi possível calcular as vendas finalizadas: " + error.message);
+    if ((count ?? 0) > 5000) throw new Error("Este dia possui mais de 5.000 pedidos finalizados. Não foi possível fechar com segurança.");
+
+    let packagesCount = 0;
+    let totalUnits = 0;
+    let unidentifiedPackages = 0;
+    const flavorBreakdown: Record<string, number> = {};
+    for (const pedido of pedidos ?? []) {
+      for (const item of Array.isArray(pedido.items) ? pedido.items as any[] : []) {
+        const quantidade = Math.max(0, Math.floor(Number(item.qty) || 0));
+        if (!quantidade) continue;
+        packagesCount += quantidade;
+        const unidadesInformadas = Number(item.unitsPerPackage ?? item.units_per_package) || 0;
+        const texto = [item.sizeLabel, item.size_label, item.name].filter(Boolean).join(" ")
+          .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+        const unidadesPorPacote = unidadesInformadas > 0 ? unidadesInformadas
+          : /meio\\s*cento|1\\s*\\/\\s*2\\s*cento|50\\s*(unidades?|un|salgados?)|\\b50\\b/.test(texto) ? 50
+            : /\\bcento\\b|100\\s*(unidades?|un|salgados?)|\\b100\\b/.test(texto) ? 100 : 0;
+        if (!unidadesPorPacote) {
+          unidentifiedPackages += quantidade;
+          continue;
+        }
+        const unidades = unidadesPorPacote * quantidade;
+        totalUnits += unidades;
+        const sabores = [
+          ...(Array.isArray(item.flavors) ? item.flavors : typeof item.flavors === "string" ? [item.flavors] : []),
+          ...(item.singleFlavor ? [String(item.singleFlavor)] : []),
+        ].map((sabor: any) => String(sabor).trim()).filter(Boolean);
+        for (const sabor of sabores) flavorBreakdown[sabor] = (flavorBreakdown[sabor] ?? 0) + unidades;
+      }
+    }
+
+    const snapshot = {
+      business_date: data.businessDate,
+      orders_count: pedidos?.length ?? 0,
+      packages_count: packagesCount,
+      total_units: totalUnits,
+      total_centos: Number((totalUnits / 100).toFixed(2)),
+      unidentified_packages: unidentifiedPackages,
+      flavor_breakdown: flavorBreakdown,
+    };
+    const { data: inserido, error: erroInsercao } = await db
+      .from("daily_sales_closures")
+      .insert(snapshot)
+      .select("*")
+      .maybeSingle();
+    if (!erroInsercao && inserido) return { closure: inserido, alreadyClosed: false };
+    if (erroInsercao?.code !== "23505") {
+      throw new Error("Não foi possível salvar o fechamento diário: " + (erroInsercao?.message ?? "erro desconhecido"));
+    }
+    const { data: existente, error: erroConsulta } = await db
+      .from("daily_sales_closures")
+      .select("*")
+      .eq("business_date", data.businessDate)
+      .single();
+    if (erroConsulta || !existente) throw new Error("O dia já estava fechado, mas não foi possível recuperar o fechamento salvo.");
+    return { closure: existente, alreadyClosed: true };
   });
 
 
