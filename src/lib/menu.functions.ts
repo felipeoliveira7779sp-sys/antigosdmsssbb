@@ -382,7 +382,7 @@ export const fetchOrdersReport = createServerFn({ method: "POST" })
 
 const closeDailySalesSchema = z.object({
   ownerPassword: z.string().min(1).max(100),
-  businessDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+  businessDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
 export const closeDailySales = createServerFn({ method: "POST" })
@@ -413,10 +413,10 @@ export const closeDailySales = createServerFn({ method: "POST" })
         packagesCount += quantidade;
         const unidadesInformadas = Number(item.unitsPerPackage ?? item.units_per_package) || 0;
         const texto = [item.sizeLabel, item.size_label, item.name].filter(Boolean).join(" ")
-          .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+          .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
         const unidadesPorPacote = unidadesInformadas > 0 ? unidadesInformadas
-          : /meio\\s*cento|1\\s*\\/\\s*2\\s*cento|50\\s*(unidades?|un|salgados?)|\\b50\\b/.test(texto) ? 50
-            : /\\bcento\\b|100\\s*(unidades?|un|salgados?)|\\b100\\b/.test(texto) ? 100 : 0;
+          : /meio\s*cento|1\s*\/\s*2\s*cento|50\s*(unidades?|un|salgados?)|\b50\b/.test(texto) ? 50
+            : /\bcento\b|100\s*(unidades?|un|salgados?)|\b100\b/.test(texto) ? 100 : 0;
         if (!unidadesPorPacote) {
           unidentifiedPackages += quantidade;
           continue;
