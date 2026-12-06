@@ -414,11 +414,14 @@ export const closeDailySales = createServerFn({ method: "POST" })
         const unidadesInformadas = Number(item.unitsPerPackage ?? item.units_per_package) || 0;
         const texto = [item.sizeLabel, item.size_label, item.name].filter(Boolean).join(" ")
           .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-        // Combos como "50 pastel + 50 misto" totalizam 100 unidades.
-        const partesCombo = [...texto.matchAll(/\b(\d{1,3})\s*(?:unidades?|un|salgados?|pastel(?:es)?|mistos?)\b/g)]
-          .map((match) => Number(match[1])).filter((n) => n > 0 && n <= 100);
-        const unidadesPorPacote = unidadesInformadas > 0 ? unidadesInformadas
-          : partesCombo.length >= 2 ? partesCombo.reduce((total, n) => total + n, 0)
+        // Combos aditivos corrigem inclusive pedidos antigos gravados com 50 por engano.
+        const partesCombo = /\+/.test(texto)
+          ? [...texto.matchAll(/\b(\d{1,3})\s*(?:unidades?|un|salgados?|pastel(?:es)?|mistos?|coxinhas?|quibes?)\b/g)]
+              .map((match) => Number(match[1])).filter((n) => n > 0 && n <= 100)
+          : [];
+        const unidadesPorPacote = partesCombo.length >= 2
+          ? partesCombo.reduce((total, n) => total + n, 0)
+          : unidadesInformadas > 0 ? unidadesInformadas
             : /meio\s*cento|1\s*\/\s*2\s*cento|\b50\b/.test(texto) ? 50
               : /\bcento\b|\b100\b/.test(texto) ? 100 : 0;
         if (!unidadesPorPacote) {
