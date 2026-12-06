@@ -146,10 +146,10 @@ function calcularResumoCentos(pedidos: any[]) {
       pacotes += quantidade;
       const unidadesInformadas = Number(item.unitsPerPackage ?? item.units_per_package) || 0;
       const texto = [item.sizeLabel, item.size_label, item.name].filter(Boolean).join(" ")
-        .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
       const unidadesPorPacote = unidadesInformadas > 0 ? unidadesInformadas
-        : /meio\\s*cento|1\\s*\\/\\s*2\\s*cento|50\\s*(unidades?|un|salgados?)|\\b50\\b/.test(texto) ? 50
-          : /\\bcento\\b|100\\s*(unidades?|un|salgados?)|\\b100\\b/.test(texto) ? 100 : 0;
+        : /meio\s*cento|1\s*\/\s*2\s*cento|50\s*(unidades?|un|salgados?)|\b50\b/.test(texto) ? 50
+          : /\bcento\b|100\s*(unidades?|un|salgados?)|\b100\b/.test(texto) ? 100 : 0;
       if (!unidadesPorPacote) pacotesNaoIdentificados += quantidade;
       else totalUnidades += unidadesPorPacote * quantidade;
     }
