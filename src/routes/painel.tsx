@@ -135,6 +135,21 @@ function resumoItensPedido(items: unknown) {
   }).join("; ");
 }
 
+function unidadesPorPacoteDoItem(item: any) {
+  const informadas = Number(item.unitsPerPackage ?? item.units_per_package) || 0;
+  if (informadas > 0) return informadas;
+  const texto = [item.sizeLabel, item.size_label, item.name].filter(Boolean).join(" ")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  // Combos como "50 pastel + 50 misto" representam a soma das partes.
+  const partesCombo = [...texto.matchAll(/\b(\d{1,3})\s*(?:unidades?|un|salgados?|pastel(?:es)?|mistos?)\b/g)]
+    .map((match) => Number(match[1]))
+    .filter((n) => n > 0 && n <= 100);
+  if (partesCombo.length >= 2) return partesCombo.reduce((total, n) => total + n, 0);
+  if (/meio\s*cento|1\s*\/\s*2\s*cento|\b50\b/.test(texto)) return 50;
+  if (/\bcento\b|\b100\b/.test(texto)) return 100;
+  return 0;
+}
+
 function calcularResumoCentos(pedidos: any[]) {
   let totalUnidades = 0;
   let pacotes = 0;
@@ -144,12 +159,7 @@ function calcularResumoCentos(pedidos: any[]) {
       const quantidade = Math.max(0, Math.floor(Number(item.qty) || 0));
       if (!quantidade) continue;
       pacotes += quantidade;
-      const unidadesInformadas = Number(item.unitsPerPackage ?? item.units_per_package) || 0;
-      const texto = [item.sizeLabel, item.size_label, item.name].filter(Boolean).join(" ")
-        .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-      const unidadesPorPacote = unidadesInformadas > 0 ? unidadesInformadas
-        : /meio\s*cento|1\s*\/\s*2\s*cento|50\s*(unidades?|un|salgados?)|\b50\b/.test(texto) ? 50
-          : /\bcento\b|100\s*(unidades?|un|salgados?)|\b100\b/.test(texto) ? 100 : 0;
+      const unidadesPorPacote = unidadesPorPacoteDoItem(item);
       if (!unidadesPorPacote) pacotesNaoIdentificados += quantidade;
       else totalUnidades += unidadesPorPacote * quantidade;
     }
@@ -1038,13 +1048,24 @@ function PainelConteudo({ password }: { password: string }) {
   }));
   const entregas = pedidosRelatorio.filter((p: any) => p.order_type === "entrega").length;
   const retiradas = pedidosRelatorio.filter((p: any) => p.order_type === "retirada").length;
+  // O ranking usa os mesmos pedidos entregues e a mesma conversão em unidades
+  // do fechamento diário. Meio cento equivale a 0,5 cento; combos somam suas partes.
   const rankingProdutos = (() => {
-    const mapa = new Map<string, number>();
-    pedidosRelatorio.forEach((pedido: any) => (Array.isArray(pedido.items) ? pedido.items : []).forEach((item: any) => {
+    const mapa = new Map<string, { unidades: number; pacotesNaoIdentificados: number; pacotes: number }>();
+    pedidosFinalizadosFechamento.forEach((pedido: any) => (Array.isArray(pedido.items) ? pedido.items : []).forEach((item: any) => {
       const nome = String(item.name ?? "Produto");
-      mapa.set(nome, (mapa.get(nome) ?? 0) + Number(item.qty ?? 0));
+      const quantidade = Math.max(0, Math.floor(Number(item.qty) || 0));
+      if (!quantidade) return;
+      const atual = mapa.get(nome) ?? { unidades: 0, pacotesNaoIdentificados: 0, pacotes: 0 };
+      const unidades = unidadesPorPacoteDoItem(item);
+      atual.pacotes += quantidade;
+      if (unidades > 0) atual.unidades += unidades * quantidade;
+      else atual.pacotesNaoIdentificados += quantidade;
+      mapa.set(nome, atual);
     }));
-    return [...mapa.entries()].sort((a,b) => b[1]-a[1]).slice(0,5);
+    return [...mapa.entries()]
+      .sort((a, b) => b[1].unidades - a[1].unidades || b[1].pacotes - a[1].pacotes)
+      .slice(0, 5);
   })();
   const rankingSabores = (() => {
     const mapa = new Map<string, number>();
@@ -2097,7 +2118,7 @@ function PainelConteudo({ password }: { password: string }) {
                 </div>
                 <div className="admin-report-panel">
                   <h3>Produtos mais vendidos</h3>
-                  {rankingProdutos.length ? rankingProdutos.map(([nome, qtd]) => <div className="admin-report-line" key={nome}><span>{nome}</span><b>{qtd}</b></div>) : <p style={dica}>Sem itens no período.</p>}
+                  {rankingProdutos.length ? rankingProdutos.map(([nome, resumo]) => <div className="admin-report-line" key={nome}><span>{nome}</span><b>{resumo.unidades > 0 ? \`\${(resumo.unidades / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} cento(s)\` : ""}{resumo.pacotesNaoIdentificados > 0 ? \`\${resumo.unidades > 0 ? " + " : ""}\${resumo.pacotesNaoIdentificados} pacote(s) sem tamanho\` : ""}</b></div>) : <p style={dica}>Sem itens entregues no período.</p>}
                 </div>
                 <div className="admin-report-panel">
                   <h3>Sabores mais escolhidos</h3>
