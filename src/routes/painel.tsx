@@ -25,6 +25,7 @@ import {
   cancelOrderFromReport,
   cancelOrderFromKitchen,
   deleteOrderFromKitchen,
+  closeDailySales,
   updateOrderStatus,
   updateOrderPayment,
   updateOrderDetails,
@@ -132,6 +133,28 @@ function resumoItensPedido(items: unknown) {
     const extras = [item.sizeLabel, sabores, saborUnico, item.obs].filter(Boolean).join(" / ");
     return `${item.qty}x ${item.name}${extras ? ` (${extras})` : ""}`;
   }).join("; ");
+}
+
+function calcularResumoCentos(pedidos: any[]) {
+  let totalUnidades = 0;
+  let pacotes = 0;
+  let pacotesNaoIdentificados = 0;
+  for (const pedido of pedidos) {
+    for (const item of Array.isArray(pedido.items) ? pedido.items : []) {
+      const quantidade = Math.max(0, Math.floor(Number(item.qty) || 0));
+      if (!quantidade) continue;
+      pacotes += quantidade;
+      const unidadesInformadas = Number(item.unitsPerPackage ?? item.units_per_package) || 0;
+      const texto = [item.sizeLabel, item.size_label, item.name].filter(Boolean).join(" ")
+        .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+      const unidadesPorPacote = unidadesInformadas > 0 ? unidadesInformadas
+        : /meio\\s*cento|1\\s*\\/\\s*2\\s*cento|50\\s*(unidades?|un|salgados?)|\\b50\\b/.test(texto) ? 50
+          : /\\bcento\\b|100\\s*(unidades?|un|salgados?)|\\b100\\b/.test(texto) ? 100 : 0;
+      if (!unidadesPorPacote) pacotesNaoIdentificados += quantidade;
+      else totalUnidades += unidadesPorPacote * quantidade;
+    }
+  }
+  return { totalUnidades, totalCentos: Number((totalUnidades / 100).toFixed(2)), pacotes, pacotesNaoIdentificados };
 }
 
 
@@ -361,6 +384,7 @@ function PainelConteudo({ password }: { password: string }) {
   const doDeleteProduct = useServerFn(deleteProduct);
   const doUpload = useServerFn(uploadImage);
   const doFetchOrdersReport = useServerFn(fetchOrdersReport);
+  const doCloseDailySales = useServerFn(closeDailySales);
   const doFetchKitchenOrders = useServerFn(fetchKitchenOrders);
   const doGetClosedOrderSlots = useServerFn(getClosedOrderSlots);
   const doSetClosedOrderSlot = useServerFn(setClosedOrderSlot);
@@ -374,6 +398,7 @@ function PainelConteudo({ password }: { password: string }) {
   const [senhaDonoErro, setSenhaDonoErro] = useState("");
   const [senhaDonoCarregando, setSenhaDonoCarregando] = useState(false);
   const [senhaDonoValidada, setSenhaDonoValidada] = useState("");
+  const [fechandoDia, setFechandoDia] = useState(false);
   const [tipoFiltroData, setTipoFiltroData] = useState<"pedido" | "agendada">("pedido");
   const [ordemAgendamento, setOrdemAgendamento] = useState<"asc" | "desc">("asc");
   const [periodoInicio, setPeriodoInicio] = useState(() => hojeISO());
@@ -993,6 +1018,19 @@ function PainelConteudo({ password }: { password: string }) {
       await atualizarRelatorio();
     } catch (e) { flash(explicarErro(e), true); }
   }
+  async function fecharDiaRelatorio() {
+    if (tipoFiltroData !== "pedido" || dataInicioAtiva !== dataFimAtiva || relatorio?.dailyClosure || fechandoDia) return;
+    if (!confirm(`Fechar o dia ${dataInicioAtiva.split("-").reverse().join("/")} e salvar o total de salgadinhos dos pedidos marcados como entregues? Esse fechamento ficará fixo e não será recalculado se pedidos forem editados depois.`)) return;
+    setFechandoDia(true);
+    try {
+      const resultado = await doCloseDailySales({ data: { ownerPassword: senhaDonoValidada, businessDate: dataInicioAtiva } });
+      await atualizarRelatorio();
+      flash(resultado.alreadyClosed ? "Este dia já estava fechado. O total salvo foi preservado." : "Fechamento diário salvo. O total de centos não mudará com futuras edições de pedidos.");
+    } catch (e) { flash(explicarErro(e), true); }
+    finally { setFechandoDia(false); }
+  }
+  const pedidosFinalizadosFechamento = pedidosRelatorio.filter((p: any) => String(p.status ?? "").toLowerCase() === "entregue");
+  const resumoCentosPrevia = calcularResumoCentos(pedidosFinalizadosFechamento);
   const pagamentos = ["Pix", "Cartão", "Dinheiro"].map((forma) => ({
     forma,
     total: pedidosRelatorio.filter((p: any) => textoPagamento(p.payment_method) === forma).reduce((s: number, p: any) => s + Number(p.total ?? 0), 0),
@@ -2002,6 +2040,34 @@ function PainelConteudo({ password }: { password: string }) {
           {erroRelatorio ? <p className="admin-error">Não foi possível carregar os relatórios. Confira a conexão e tente atualizar.</p> : null}
           {relatorio ? (
             <>
+              {tipoFiltroData === "pedido" && dataInicioAtiva === dataFimAtiva ? (
+                <div className="admin-report-panel" style={{ marginBottom: 14, border: "1px solid var(--bs-line)" }}>
+                  <h3>Fechamento diário — centos de salgadinhos</h3>
+                  {relatorio.dailyClosure ? (
+                    <>
+                      <div className="admin-report-kpi" style={{ margin: "8px 0" }}>
+                        <span>Total fechado (centos equivalentes)</span>
+                        <strong>{Number(relatorio.dailyClosure.total_centos).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })} centos</strong>
+                      </div>
+                      <div className="admin-report-line"><span>Unidades de salgadinhos identificadas</span><b>{Number(relatorio.dailyClosure.total_units).toLocaleString("pt-BR")}</b></div>
+                      <div className="admin-report-line"><span>Pacotes vendidos</span><b>{Number(relatorio.dailyClosure.packages_count).toLocaleString("pt-BR")}</b></div>
+                      <div className="admin-report-line"><span>Pedidos finalizados</span><b>{Number(relatorio.dailyClosure.orders_count).toLocaleString("pt-BR")}</b></div>
+                      {Number(relatorio.dailyClosure.unidentified_packages) > 0 ? <p style={dica}>Atenção: {relatorio.dailyClosure.unidentified_packages} pacote(s) não tinham tamanho identificável e ficaram fora do cálculo de centos.</p> : null}
+                      <p style={dica}>Fechado em {new Date(relatorio.dailyClosure.closed_at).toLocaleString("pt-BR", { timeZone: "America/Rio_Branco" })}. Este total é um registro fixo e não muda quando pedidos são editados depois.</p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="admin-report-line"><span>Prévia dos pedidos finalizados</span><b>{resumoCentosPrevia.totalCentos.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} centos</b></div>
+                      <div className="admin-report-line"><span>Unidades identificadas</span><b>{resumoCentosPrevia.totalUnidades.toLocaleString("pt-BR")}</b></div>
+                      <div className="admin-report-line"><span>Pacotes sem tamanho identificado</span><b>{resumoCentosPrevia.pacotesNaoIdentificados}</b></div>
+                      <p style={dica}>A prévia considera apenas pedidos marcados como entregues. Ao fechar, esse total será salvo e não será recalculado.</p>
+                      <button type="button" style={btn} onClick={() => void fecharDiaRelatorio()} disabled={fechandoDia || carregandoRelatorio}>
+                        {fechandoDia ? "Salvando fechamento..." : "Fechar dia e salvar total"}
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : null}
               <div className="admin-report-kpis">
                 {[
                   ["Faturamento registrado", money(faturamentoRelatorio)],
