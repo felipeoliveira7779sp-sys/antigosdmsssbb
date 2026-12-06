@@ -2118,7 +2118,7 @@ function PainelConteudo({ password }: { password: string }) {
                 </div>
                 <div className="admin-report-panel">
                   <h3>Produtos mais vendidos</h3>
-                  {rankingProdutos.length ? rankingProdutos.map(([nome, resumo]) => <div className="admin-report-line" key={nome}><span>{nome}</span><b>{resumo.unidades > 0 ? \`\${(resumo.unidades / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} cento(s)\` : ""}{resumo.pacotesNaoIdentificados > 0 ? \`\${resumo.unidades > 0 ? " + " : ""}\${resumo.pacotesNaoIdentificados} pacote(s) sem tamanho\` : ""}</b></div>) : <p style={dica}>Sem itens entregues no período.</p>}
+                  {rankingProdutos.length ? rankingProdutos.map(([nome, resumo]) => <div className="admin-report-line" key={nome}><span>{nome}</span><b>{resumo.unidades > 0 ? `${(resumo.unidades / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} cento(s)` : ""}{resumo.pacotesNaoIdentificados > 0 ? `${resumo.unidades > 0 ? " + " : ""}${resumo.pacotesNaoIdentificados} pacote(s) sem tamanho` : ""}</b></div>) : <p style={dica}>Sem itens entregues no período.</p>}
                 </div>
                 <div className="admin-report-panel">
                   <h3>Sabores mais escolhidos</h3>
