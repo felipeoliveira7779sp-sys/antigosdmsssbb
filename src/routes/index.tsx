@@ -470,6 +470,14 @@ function Cardapio() {
           ].join(" "));
           const cadastrado = Number(open.units_base);
 
+          // Combos aditivos são somados antes de detectar "meio cento".
+          const partesCombo = /\+/.test(referencia)
+            ? [...referencia.matchAll(/\b(\d{1,3})\s*(?:unidades?|un|salgados?|pastel(?:es)?|mistos?|coxinhas?|quibes?)\b/g)]
+                .map((match) => Number(match[1]))
+                .filter((unidades) => unidades > 0 && unidades <= 100)
+            : [];
+          if (partesCombo.length >= 2) return partesCombo.reduce((total, unidades) => total + unidades, 0);
+
           // Detecta meio cento antes de "cento", inclusive formatos como "1/2 cento".
           const ehMeioCento =
             /meio[ -]?cento/.test(referencia) ||
