@@ -100,7 +100,7 @@ returns timestamptz
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   v_started_at timestamptz;
 begin
@@ -120,7 +120,7 @@ begin
   returning started_at into v_started_at;
   return v_started_at;
 end;
-$;
+$$;
 revoke all on function public.get_or_init_kitchen_control_start(timestamptz) from public, anon, authenticated;
 grant execute on function public.get_or_init_kitchen_control_start(timestamptz) to service_role;
 
