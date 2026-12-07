@@ -1932,7 +1932,7 @@ function PainelConteudo({ password }: { password: string }) {
                             </div>
                             <div style={{ border: "1px solid var(--bs-line)", borderRadius: 10, padding: 10, marginBottom: 12 }}>
                               <strong style={{ display: "block", fontSize: ".8rem", marginBottom: 8 }}>＋ Adicionar produto ao pedido</strong>
-                              <select value={edicaoNovoProdutoId} onChange={e => { const escolhido = (data?.products ?? []).find((item: Product) => item.id === e.target.value); setEdicaoNovoProdutoId(e.target.value); setEdicaoNovoProdutoTamanho("0"); setEdicaoNovoProdutoSabor(escolhido?.flavors?.length ? (escolhido.allow_assorted ? "Sortidos" : escolhido.flavors[0]) : ""); }} style={input}>
+                              <select value={edicaoNovoProdutoId} onChange={e => { const escolhido = (data?.products ?? []).find((item: Product) => item.id === e.target.value); setEdicaoNovoProdutoId(e.target.value); setEdicaoNovoProdutoTamanho("0"); setEdicaoNovoProdutoSabor(escolhido?.flavors?.length ? (escolhido.allow_assorted ? "Sortidos" : (escolhido.flavors[0] ?? "")) : ""); }} style={input}>
                                 <option value="">Selecione um produto do cardápio</option>
                                 {(data?.products ?? []).filter((produto: Product) => produto.active).map((produto: Product) => <option key={produto.id} value={produto.id}>{produto.name}</option>)}
                               </select>
