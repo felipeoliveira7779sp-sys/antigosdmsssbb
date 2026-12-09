@@ -1326,8 +1326,8 @@ function Cardapio() {
               <button type="button" className={`delivery-option ${modoPedido === "agendado" ? "selected" : ""}`} onClick={() => setModoPedido("agendado")}>Agendar pedido</button>
               <button type="button" className={`delivery-option ${modoPedido === "agora" ? "selected" : ""}`} disabled={pedidoAgoraBloqueado} onClick={() => { if (pedidoAgoraBloqueado) return; setModoPedido("agora"); setDataPedido(dataLocalRioBranco()); setHorario(""); }}>Pedir agora</button>
             </div>
-            {pedidoAgoraBloqueado && modoPedido !== "agora" ? <div className="notice notice-info">🚫 Pedidos imediatos indisponíveis neste horário. Escolha um horário futuro disponível.</div> : null}
-            {modoPedido === "agora" ? <div className="notice notice-info">⏱️ Prazo estimado de preparo: <b>40 a 70 minutos</b>.</div> : (
+            {pedidoAgoraBloqueado ? <div className="notice notice-info">🚫 Pedidos imediatos indisponíveis neste horário. Escolha um horário futuro disponível.</div> : null}
+            {modoPedido === "agora" && !pedidoAgoraBloqueado ? <div className="notice notice-info">⏱️ Prazo estimado de preparo: <b>40 a 70 minutos</b>.</div> : modoPedido === "agora" ? null : (
               <div className="datetime-section">
                 <div className="input-group"><input type="date" min={dataLocalRioBranco()} className="input-control" value={dataPedido} onChange={(e) => { setDataPedido(e.target.value); setHorario(""); }} /></div>
                 <div className="input-group"><select className="input-control" value={horario} onChange={(e) => setHorario(e.target.value)}><option value="">Selecione o horário...</option>{horarios.map((h) => {
