@@ -358,6 +358,27 @@ function Cardapio() {
   const subtotal = subtotalBase + adicionalCartaoCentos;
   const qtdTotal = cart.reduce((a, i) => a + i.qty, 0);
 
+  const pedidoAgoraBloqueado = (() => {
+    const partes = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Rio_Branco",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(new Date());
+    const valor = (tipo: string) => partes.find((parte) => parte.type === tipo)?.value ?? "00";
+    const dataHoje = `${valor("year")}-${valor("month")}-${valor("day")}`;
+    const minutoAtual = Number(valor("hour")) * 60 + Number(valor("minute"));
+    const inicioPrevisto = minutoAtual + 40;
+    const fimPrevisto = minutoAtual + 70;
+    return horariosFechados.some((slot: any) => {
+      if (slot.scheduled_date !== dataHoje) return false;
+      if (slot.scheduled_hour === "DIA_TODO") return true;
+      const [hora = "0"] = String(slot.scheduled_hour ?? "").split(":");
+      const inicioSlot = Number(hora) * 60;
+      if (!Number.isFinite(inicioSlot)) return false;
+      return inicioSlot < fimPrevisto && inicioSlot + 60 > inicioPrevisto;
+    });
+  })();
+
   const horarios: string[] = (() => {
     const faixa = store?.hours_text?.match(/(\d{1,2})(?::(\d{2}))?\s*h?\s*[-–a]\s*(\d{1,2})(?::(\d{2}))?\s*h?/i);
     if (!faixa) return [];
@@ -767,6 +788,10 @@ function Cardapio() {
     const hojeLocal = dataLocalRioBranco();
     if (modoPedido === "agora" && !lojaEstaAberta(store?.open_status, new Date(), store?.hours_text)) {
       alert("A loja está fechada para pedidos de hoje. Escolha uma data futura para agendar.");
+      return;
+    }
+    if (modoPedido === "agora" && pedidoAgoraBloqueado) {
+      alert("Pedidos imediatos indisponíveis neste horário. Escolha um horário futuro disponível para agendar.");
       return;
     }
     const telefoneDigitos = tel.replace(/\D/g, "");
@@ -1299,9 +1324,10 @@ function Cardapio() {
             <h3>Quando deseja receber?</h3>
             <div className="delivery-options">
               <button type="button" className={`delivery-option ${modoPedido === "agendado" ? "selected" : ""}`} onClick={() => setModoPedido("agendado")}>Agendar pedido</button>
-              <button type="button" className={`delivery-option ${modoPedido === "agora" ? "selected" : ""}`} onClick={() => { setModoPedido("agora"); setDataPedido(dataLocalRioBranco()); setHorario(""); }}>Pedir agora</button>
+              <button type="button" className={`delivery-option ${modoPedido === "agora" ? "selected" : ""}`} disabled={pedidoAgoraBloqueado} onClick={() => { if (pedidoAgoraBloqueado) return; setModoPedido("agora"); setDataPedido(dataLocalRioBranco()); setHorario(""); }}>Pedir agora</button>
             </div>
-            {modoPedido === "agora" ? <div className="notice notice-info">⏱️ Prazo estimado de preparo: <b>40 a 70 minutos</b>.</div> : (
+            {pedidoAgoraBloqueado ? <div className="notice notice-info">🚫 Pedidos imediatos indisponíveis neste horário. Escolha um horário futuro disponível.</div> : null}
+            {modoPedido === "agora" && !pedidoAgoraBloqueado ? <div className="notice notice-info">⏱️ Prazo estimado de preparo: <b>40 a 70 minutos</b>.</div> : modoPedido === "agora" ? null : (
               <div className="datetime-section">
                 <div className="input-group"><input type="date" min={dataLocalRioBranco()} className="input-control" value={dataPedido} onChange={(e) => { setDataPedido(e.target.value); setHorario(""); }} /></div>
                 <div className="input-group"><select className="input-control" value={horario} onChange={(e) => setHorario(e.target.value)}><option value="">Selecione o horário...</option>{horarios.map((h) => {

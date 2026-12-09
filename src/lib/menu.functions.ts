@@ -773,8 +773,10 @@ export const createOrder = createServerFn({ method: "POST" })
         throw new Error("Não foi possível confirmar a disponibilidade para pedidos imediatos. Tente novamente.");
       }
       const coincideComHorarioFechado = (bloqueios ?? []).some((slot: any) => {
+        if (slot.scheduled_hour === "DIA_TODO") return true;
         const [hora = "0"] = String(slot.scheduled_hour ?? "").split(":");
         const inicioSlot = Number(hora) * 60;
+        if (!Number.isFinite(inicioSlot)) return false;
         const fimSlot = inicioSlot + 60;
         return inicioSlot < fimPrevisto && fimSlot > inicioPrevisto;
       });
