@@ -286,6 +286,18 @@ const orderItemSchema = z.object({
   obs: z.string().optional().default(""),
 });
 
+const BAIRROS_SEM_ENTREGA = ["Belo Jardim I", "Belo Jardim II", "Cidade do Povo"];
+function enderecoEmBairroSemEntrega(endereco: string | null) {
+  const normalizar = (texto: string) => texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("pt-BR");
+  const enderecoNormalizado = normalizar(endereco ?? "");
+  return BAIRROS_SEM_ENTREGA.some((bairro) => enderecoNormalizado.includes(normalizar(bairro)));
+}
+
 const orderSchema = z.object({
   customer_name: z.string().trim().min(1).max(120),
   customer_phone: z.string().trim().min(1).max(40),
@@ -757,6 +769,9 @@ export const createOrder = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { createHash, randomBytes } = await import("node:crypto");
     const db = await admin();
+    if (data.order_type === "entrega" && enderecoEmBairroSemEntrega(data.address)) {
+      throw new Error("No momento, não realizamos entregas para este bairro. Escolha retirada ou informe outro endereço.");
+    }
     if (data.order_mode === "agora") {
       // Pedido imediato tem previsão de preparo entre 40 e 70 minutos.
       // Se essa janela coincidir com uma faixa fechada pela loja, não aceitar
