@@ -89,7 +89,7 @@ function getChoiceGroups(p: Product): ChoiceGroup[] {
 const fmtKm = (km: number) => String(km).replace(".", ",");
 
 // Bairros temporariamente sem atendimento para entrega.
-const BAIRROS_SEM_ENTREGA = ["Belo Jardim I", "Belo Jardim II", "Cidade do Povo"];
+const BAIRROS_SEM_ENTREGA = ["Belo Jardim I", "Belo Jardim II", "Belo Jardim III", "Cidade do Povo"];
 function bairroSemEntrega(valor: string) {
   const normalizar = (texto: string) => texto
     .normalize("NFD")
