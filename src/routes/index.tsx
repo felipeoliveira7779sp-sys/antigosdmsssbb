@@ -88,6 +88,19 @@ function getChoiceGroups(p: Product): ChoiceGroup[] {
 
 const fmtKm = (km: number) => String(km).replace(".", ",");
 
+// Bairros temporariamente sem atendimento para entrega.
+const BAIRROS_SEM_ENTREGA = ["Belo Jardim I", "Belo Jardim II", "Cidade do Povo"];
+function bairroSemEntrega(valor: string) {
+  const normalizar = (texto: string) => texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("pt-BR");
+  const bairroNormalizado = normalizar(valor);
+  return BAIRROS_SEM_ENTREGA.some((bairro) => bairroNormalizado === normalizar(bairro));
+}
+
 function Cardapio() {
   const { data, isLoading, isError } = useQuery({
     queryKey: ["menu"],
@@ -804,6 +817,10 @@ function Cardapio() {
       return;
     }
     if (tipo === "entrega") {
+      if (bairroSemEntrega(bairro)) {
+        alert("No momento, não realizamos entregas para este bairro. Escolha retirada ou informe outro endereço.");
+        return;
+      }
       if (!rua || !numero || !bairro || !cidade) {
         alert("Preencha o endereço completo: rua, número, bairro e cidade.");
         return;
