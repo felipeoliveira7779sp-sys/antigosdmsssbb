@@ -286,7 +286,7 @@ const orderItemSchema = z.object({
   obs: z.string().optional().default(""),
 });
 
-const BAIRROS_SEM_ENTREGA = ["Belo Jardim I", "Belo Jardim II", "Cidade do Povo"];
+const BAIRROS_SEM_ENTREGA = ["Belo Jardim I", "Belo Jardim II", "Belo Jardim III", "Cidade do Povo"];
 function enderecoEmBairroSemEntrega(endereco: string | null) {
   const normalizar = (texto: string) => texto
     .normalize("NFD")
